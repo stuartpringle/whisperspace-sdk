@@ -42,6 +42,25 @@ export type CharacterPasswordActionResult = {
   error?: string;
 };
 
+export type PlatformClientHttpError = Error & { status?: number };
+
+export type AdminCharacterSummary = {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminCharacterListResponse = {
+  count: number;
+  items: AdminCharacterSummary[];
+};
+
+export type AdminDeleteAllResponse = {
+  ok: boolean;
+  deleted: number;
+};
+
 export type CharacterSummary = {
   id: string;
   name?: string;
@@ -85,6 +104,8 @@ export type PlatformClient = {
     token: string,
     newPassword: string
   ) => Promise<CharacterPasswordActionResult>;
+  listAdminCharacters: () => Promise<AdminCharacterListResponse>;
+  deleteAllCharacters: () => Promise<AdminDeleteAllResponse>;
   listCharacters: () => Promise<CharacterSummary[]>;
   getCharacter: (id: string) => Promise<CharacterRecordV1>;
   createCharacter: (
@@ -114,6 +135,22 @@ export type PlatformClient = {
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
+}
+
+function parseStatusFromError(err: unknown): number | null {
+  const message = String((err as any)?.message ?? "");
+  const match = message.match(/\)\s(\d{3})\s*:/);
+  if (!match) return null;
+  const status = Number.parseInt(match[1], 10);
+  return Number.isFinite(status) ? status : null;
+}
+
+export function toPlatformClientHttpError(err: unknown): PlatformClientHttpError {
+  const wrapped = new Error(
+    String((err as any)?.message ?? "Platform client request failed")
+  ) as PlatformClientHttpError;
+  wrapped.status = parseStatusFromError(err) ?? undefined;
+  return wrapped;
 }
 
 function toRulesApiBase(base: string): string {
@@ -308,6 +345,13 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       );
       return result.payload as CharacterPasswordActionResult;
     },
+    listAdminCharacters: () =>
+      requestJson("GET", buildUrl(characterApiBase, "admin/characters")),
+    deleteAllCharacters: () =>
+      requestJson(
+        "DELETE",
+        buildUrl(characterApiBase, "admin/characters?confirm=1")
+      ),
     listCharacters: () => requestJson("GET", buildUrl(characterApiBase, "characters")),
     getCharacter: (id: string) =>
       requestJson("GET", buildUrl(characterApiBase, `characters/${encodeURIComponent(id)}`)),

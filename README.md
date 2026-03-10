@@ -75,7 +75,11 @@ Current wrapper coverage:
 - calc: `getCalcSchemasIndex`, `calcPost`
 - character: `getCharacterSchema`, `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter`, `saveCharacter`, `deleteCharacter`
 - auth: `getAuthSession`, `getAuthCsrf`, `login`, `signup`, `logout`, `requestPasswordReset`, `resetPassword`, `authObrGuest`
+- admin: `listAdminCharacters`, `deleteAllCharacters`
 - OBR instance sync: `getObrInstance`, `upsertObrInstance`
+
+Shared utilities:
+- `toPlatformClientHttpError` for normalizing thrown client errors to `{ status?: number }`
 
 Integration expectations:
 - Defaults target `rules-api.whisperspace.com` endpoints and use `credentials: "include"` for cookie auth flows.
