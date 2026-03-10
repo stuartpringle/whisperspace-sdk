@@ -91,6 +91,7 @@ export type ObrInstanceUpsertOptions = {
 export type PlatformClient = {
   getRulesMeta: () => Promise<any>;
   getRulesJson: () => Promise<any>;
+  getRulesAsset: <T = any>(path: string) => Promise<T>;
   getCalcSchemasIndex: () => Promise<any>;
   calcPost: <T>(path: string, payload: unknown) => Promise<T>;
   getCharacterSchema: () => Promise<any>;
@@ -296,6 +297,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
   return {
     getRulesMeta: () => requestJson("GET", buildUrl(rulesApiBase, "meta.json")),
     getRulesJson: () => requestJson("GET", buildUrl(rulesApiBase, "rules.json")),
+    getRulesAsset: <T>(path: string) => requestJson("GET", buildUrl(rulesApiBase, path)),
     getCalcSchemasIndex: () =>
       requestJson("GET", buildUrl(calcApiBase, "schemas/index.json")),
     calcPost: <T>(path: string, payload: unknown) =>
