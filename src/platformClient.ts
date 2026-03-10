@@ -23,11 +23,23 @@ export type PlatformClientOptions = {
 export type CharacterSession = {
   user: { id: string; email: string } | null;
   csrfToken?: string;
+  characterLimit?: number;
+  limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
 };
 
 export type CharacterCsrf = {
   csrfToken: string;
   authenticated: boolean;
+};
+
+export type CharacterAuthResult = {
+  user?: { id: string; email: string };
+  error?: string;
+};
+
+export type CharacterPasswordActionResult = {
+  ok?: boolean;
+  error?: string;
 };
 
 export type CharacterSummary = {
@@ -44,6 +56,15 @@ export type CharacterUpsertOptions = {
   ifUnmodifiedSince?: string;
 };
 
+export type CharacterSaveOptions = CharacterUpsertOptions & {
+  create?: boolean;
+  fallbackToCreate?: boolean;
+};
+
+export type CharacterSaveResult<TRecord = CharacterRecordV1> =
+  | { ok: true; record: TRecord; created: boolean }
+  | { ok: false; error: "conflict"; conflict?: TRecord };
+
 export type ObrInstanceUpsertOptions = {
   writeKey?: string;
 };
@@ -56,6 +77,14 @@ export type PlatformClient = {
   getCharacterSchema: () => Promise<any>;
   getAuthSession: () => Promise<CharacterSession>;
   getAuthCsrf: () => Promise<CharacterCsrf>;
+  login: (email: string, password: string) => Promise<CharacterAuthResult>;
+  signup: (email: string, password: string) => Promise<CharacterAuthResult>;
+  logout: (csrfToken?: string) => Promise<{ ok: boolean }>;
+  requestPasswordReset: (email: string) => Promise<CharacterPasswordActionResult>;
+  resetPassword: (
+    token: string,
+    newPassword: string
+  ) => Promise<CharacterPasswordActionResult>;
   listCharacters: () => Promise<CharacterSummary[]>;
   getCharacter: (id: string) => Promise<CharacterRecordV1>;
   createCharacter: (
@@ -67,6 +96,11 @@ export type PlatformClient = {
     record: CharacterRecordV1,
     options?: CharacterUpsertOptions
   ) => Promise<CharacterRecordV1>;
+  saveCharacter: (
+    id: string,
+    record: CharacterRecordV1,
+    options?: CharacterSaveOptions
+  ) => Promise<CharacterSaveResult>;
   deleteCharacter: (id: string, csrfToken?: string) => Promise<{ ok: boolean }>;
   authObrGuest: (roomId: string) => Promise<any>;
   getObrInstance: (characterInstanceId: string, roomId: string) => Promise<any>;
@@ -109,6 +143,14 @@ async function readErrorText(res: Response): Promise<string> {
     return await res.text();
   } catch {
     return "";
+  }
+}
+
+async function readJsonSafe<T>(res: Response): Promise<T | {}> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return {};
   }
 }
 
@@ -173,6 +215,35 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     return (await res.json()) as T;
   }
 
+  async function requestJsonAllowError<T>(
+    method: string,
+    url: string,
+    body?: unknown,
+    extraHeaders?: Record<string, string>
+  ): Promise<{ ok: boolean; status: number; payload: T | {} }> {
+    const headers: Record<string, string> = {
+      ...baseHeaders,
+      ...(extraHeaders ?? {}),
+    };
+
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const res = await fetchImpl(url, {
+      method,
+      headers,
+      credentials,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    return {
+      ok: res.ok,
+      status: res.status,
+      payload: await readJsonSafe<T>(res),
+    };
+  }
+
   function withVisibility(path: string, visibility?: "public" | "private"): string {
     if (!visibility) return path;
     const sep = path.includes("?") ? "&" : "?";
@@ -196,6 +267,47 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       requestJson("GET", buildUrl(characterApiBase, "schema.json")),
     getAuthSession: () => requestJson("GET", buildUrl(characterApiBase, "auth/session")),
     getAuthCsrf: () => requestJson("GET", buildUrl(characterApiBase, "auth/csrf")),
+    login: async (email: string, password: string) => {
+      const result = await requestJsonAllowError<CharacterAuthResult>(
+        "POST",
+        buildUrl(characterApiBase, "auth/login"),
+        { email, password }
+      );
+      return result.payload as CharacterAuthResult;
+    },
+    signup: async (email: string, password: string) => {
+      const result = await requestJsonAllowError<CharacterAuthResult>(
+        "POST",
+        buildUrl(characterApiBase, "auth/signup"),
+        { email, password }
+      );
+      return result.payload as CharacterAuthResult;
+    },
+    logout: async (csrfToken?: string) => {
+      const result = await requestJsonAllowError(
+        "POST",
+        buildUrl(characterApiBase, "auth/logout"),
+        {},
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
+      );
+      return { ok: result.ok };
+    },
+    requestPasswordReset: async (email: string) => {
+      const result = await requestJsonAllowError<CharacterPasswordActionResult>(
+        "POST",
+        buildUrl(characterApiBase, "auth/password/request"),
+        { email }
+      );
+      return result.payload as CharacterPasswordActionResult;
+    },
+    resetPassword: async (token: string, newPassword: string) => {
+      const result = await requestJsonAllowError<CharacterPasswordActionResult>(
+        "POST",
+        buildUrl(characterApiBase, "auth/password/reset"),
+        { token, newPassword }
+      );
+      return result.payload as CharacterPasswordActionResult;
+    },
     listCharacters: () => requestJson("GET", buildUrl(characterApiBase, "characters")),
     getCharacter: (id: string) =>
       requestJson("GET", buildUrl(characterApiBase, `characters/${encodeURIComponent(id)}`)),
@@ -229,6 +341,57 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         record,
         Object.keys(headers).length ? headers : undefined
       );
+    },
+    saveCharacter: async (
+      id: string,
+      record: CharacterRecordV1,
+      options?: CharacterSaveOptions
+    ) => {
+      const isCreate = options?.create === true;
+      const createPath = withVisibility("characters", options?.visibility);
+      const updatePath = withVisibility(
+        `characters/${encodeURIComponent(id)}`,
+        options?.visibility
+      );
+      const createHeaders = options?.csrfToken
+        ? { "X-CSRF-Token": options.csrfToken }
+        : undefined;
+      const updateHeaders: Record<string, string> = {};
+      if (options?.csrfToken) updateHeaders["X-CSRF-Token"] = options.csrfToken;
+      if (options?.ifUnmodifiedSince) {
+        updateHeaders["If-Unmodified-Since"] = options.ifUnmodifiedSince;
+      }
+
+      let result = await requestJsonAllowError<{ current?: CharacterRecordV1 }>(
+        isCreate ? "POST" : "PUT",
+        buildUrl(characterApiBase, isCreate ? createPath : updatePath),
+        record,
+        isCreate || Object.keys(updateHeaders).length === 0 ? createHeaders : updateHeaders
+      );
+
+      if (result.status === 409) {
+        const payload = result.payload as { current?: CharacterRecordV1 };
+        return { ok: false, error: "conflict", conflict: payload.current };
+      }
+
+      if (result.status === 404 && !isCreate && options?.fallbackToCreate) {
+        result = await requestJsonAllowError<{ current?: CharacterRecordV1 }>(
+          "POST",
+          buildUrl(characterApiBase, createPath),
+          record,
+          createHeaders
+        );
+      }
+
+      if (!result.ok) {
+        throw new Error("Failed to save character");
+      }
+
+      return {
+        ok: true,
+        record: result.payload as CharacterRecordV1,
+        created: isCreate || result.status === 201,
+      };
     },
     deleteCharacter: (id: string, csrfToken?: string) =>
       requestJson(

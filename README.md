@@ -73,8 +73,8 @@ const session = await client.getAuthSession();
 Current wrapper coverage:
 - rules: `getRulesMeta`, `getRulesJson`
 - calc: `getCalcSchemasIndex`, `calcPost`
-- character: `getCharacterSchema`, `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter`, `deleteCharacter`
-- auth: `getAuthSession`, `getAuthCsrf`, `authObrGuest`
+- character: `getCharacterSchema`, `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter`, `saveCharacter`, `deleteCharacter`
+- auth: `getAuthSession`, `getAuthCsrf`, `login`, `signup`, `logout`, `requestPasswordReset`, `resetPassword`, `authObrGuest`
 - OBR instance sync: `getObrInstance`, `upsertObrInstance`
 
 Integration expectations:
