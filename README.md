@@ -3,8 +3,8 @@
 Client utilities and canonical schemas for Whisperspace services.
 
 ## Base URLs
-- Rules API: `https://rules-api.whisperspace.com/latest`
-- Calc API: `https://rules-api.whisperspace.com/calc`
+- Rules API: `https://rules-api.whisperspace.com/rules-api/latest`
+- Calc API: `https://rules-api.whisperspace.com/rules-api/calc`
 - Character API: `https://rules-api.whisperspace.com/character-api`
 
 ## Canonical Schema

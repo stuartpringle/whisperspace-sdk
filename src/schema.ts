@@ -151,7 +151,6 @@ export const CharacterRecordV1Schema = {
           notes: { type: "string" },
           systemTierAccess: { type: "number" },
           maxSoftwareTier: { type: "number" },
-          tier: { type: "number" },
         },
         additionalProperties: false,
       },
