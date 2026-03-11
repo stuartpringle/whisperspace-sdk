@@ -74,9 +74,9 @@ Current wrapper coverage:
 - rules: `getRulesMeta`, `getRulesJson`, `getRulesAsset`
 - calc: `getCalcSchemasIndex`, `calcPost`
 - character: `getCharacterSchema`, `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter`, `saveCharacter`, `deleteCharacter`
-- auth: `getAuthSession`, `getAuthCsrf`, `login`, `signup`, `logout`, `requestPasswordReset`, `resetPassword`, `authObrGuest`
+- auth: `getAuthSession`, `getAuthCsrf`, `login`, `signup`, `logout`, `requestPasswordReset`, `resetPassword`, `authObrGuest`, `issueObrRoomCapability`
 - admin: `listAdminCharacters`, `deleteAllCharacters`
-- OBR instance sync: `getObrInstance`, `upsertObrInstance`
+- OBR instance sync: `getObrInstance`, `upsertObrInstance`, `getObrInstanceWithCapability`, `upsertObrInstanceWithCapability`
 
 Shared utilities:
 - `toPlatformClientHttpError` for normalizing thrown client errors to `{ status?: number }`
@@ -84,6 +84,7 @@ Shared utilities:
 Integration expectations:
 - Defaults target `rules-api.whisperspace.com` endpoints and use `credentials: "include"` for cookie auth flows.
 - State-changing character methods accept CSRF header input where required (`X-CSRF-Token`).
+- Canonical OBR room sync should prefer short-lived room capabilities issued from an authenticated session over guest cookies or static client secrets.
 - Path/boundary handling normalizes legacy base URL forms (`/latest`, `/calc`) to canonical routes (`/rules-api/latest`, `/rules-api/calc`).
 
 ## Status

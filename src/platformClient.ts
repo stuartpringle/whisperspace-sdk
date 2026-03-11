@@ -88,6 +88,13 @@ export type ObrInstanceUpsertOptions = {
   writeKey?: string;
 };
 
+export type ObrRoomCapabilityResponse = {
+  ok: boolean;
+  roomId: string;
+  expiresAt: string;
+  capability: string;
+};
+
 export type PlatformClient = {
   getRulesMeta: () => Promise<any>;
   getRulesJson: () => Promise<any>;
@@ -125,12 +132,27 @@ export type PlatformClient = {
   ) => Promise<CharacterSaveResult>;
   deleteCharacter: (id: string, csrfToken?: string) => Promise<{ ok: boolean }>;
   authObrGuest: (roomId: string) => Promise<any>;
+  issueObrRoomCapability: (
+    roomId: string,
+    csrfToken?: string
+  ) => Promise<ObrRoomCapabilityResponse>;
   getObrInstance: (characterInstanceId: string, roomId: string) => Promise<any>;
+  getObrInstanceWithCapability: (
+    characterInstanceId: string,
+    roomId: string,
+    capability: string
+  ) => Promise<any>;
   upsertObrInstance: (
     characterInstanceId: string,
     roomId: string,
     sheet: unknown,
     options?: ObrInstanceUpsertOptions
+  ) => Promise<any>;
+  upsertObrInstanceWithCapability: (
+    characterInstanceId: string,
+    roomId: string,
+    sheet: unknown,
+    capability: string
   ) => Promise<any>;
 };
 
@@ -294,6 +316,12 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     return `obr-instance/${encodedId}?roomId=${encodedRoomId}`;
   }
 
+  function withRoomCapability(capability: string): Record<string, string> | undefined {
+    const normalized = String(capability ?? "").trim();
+    if (!normalized) return undefined;
+    return { "X-WS-OBR-Room-Capability": normalized };
+  }
+
   return {
     getRulesMeta: () => requestJson("GET", buildUrl(rulesApiBase, "meta.json")),
     getRulesJson: () => requestJson("GET", buildUrl(rulesApiBase, "rules.json")),
@@ -450,10 +478,28 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       requestJson("POST", buildUrl(characterApiBase, "auth/obr-guest"), {
         roomId,
       }),
+    issueObrRoomCapability: (roomId: string, csrfToken?: string) =>
+      requestJson(
+        "POST",
+        buildUrl(characterApiBase, "auth/obr-room-capability"),
+        { roomId },
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
+      ),
     getObrInstance: (characterInstanceId: string, roomId: string) =>
       requestJson(
         "GET",
         buildUrl(characterApiBase, obrInstancePath(characterInstanceId, roomId))
+      ),
+    getObrInstanceWithCapability: (
+      characterInstanceId: string,
+      roomId: string,
+      capability: string
+    ) =>
+      requestJson(
+        "GET",
+        buildUrl(characterApiBase, obrInstancePath(characterInstanceId, roomId)),
+        undefined,
+        withRoomCapability(capability)
       ),
     upsertObrInstance: (
       characterInstanceId: string,
@@ -466,6 +512,18 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         buildUrl(characterApiBase, obrInstancePath(characterInstanceId, roomId)),
         { sheet },
         options?.writeKey ? { "X-WS-OBR-Write-Key": options.writeKey } : undefined
+      ),
+    upsertObrInstanceWithCapability: (
+      characterInstanceId: string,
+      roomId: string,
+      sheet: unknown,
+      capability: string
+    ) =>
+      requestJson(
+        "PUT",
+        buildUrl(characterApiBase, obrInstancePath(characterInstanceId, roomId)),
+        { sheet },
+        withRoomCapability(capability)
       ),
   };
 }
