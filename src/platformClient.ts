@@ -17,6 +17,11 @@ export type PlatformClientOptions = {
   auth?: PlatformClientAuth;
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
+  requestCredentials?: {
+    rules?: RequestCredentials;
+    calc?: RequestCredentials;
+    character?: RequestCredentials;
+  };
   defaultHeaders?: Record<string, string>;
 };
 
@@ -237,13 +242,19 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     baseHeaders["X-API-Key"] = options.auth.apiKey;
   }
 
-  const credentials = options.credentials ?? "include";
+  const defaultCredentials = options.credentials ?? "include";
+  const requestCredentials = {
+    rules: options.requestCredentials?.rules ?? "omit",
+    calc: options.requestCredentials?.calc ?? "omit",
+    character: options.requestCredentials?.character ?? defaultCredentials,
+  };
 
   async function requestJson<T>(
     method: string,
     url: string,
     body?: unknown,
-    extraHeaders?: Record<string, string>
+    extraHeaders?: Record<string, string>,
+    credentials?: RequestCredentials
   ): Promise<T> {
     const headers: Record<string, string> = {
       ...baseHeaders,
@@ -257,7 +268,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     const res = await fetchImpl(url, {
       method,
       headers,
-      credentials,
+      credentials: credentials ?? defaultCredentials,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -279,7 +290,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     method: string,
     url: string,
     body?: unknown,
-    extraHeaders?: Record<string, string>
+    extraHeaders?: Record<string, string>,
+    credentials?: RequestCredentials
   ): Promise<{ ok: boolean; status: number; payload: T | {} }> {
     const headers: Record<string, string> = {
       ...baseHeaders,
@@ -293,7 +305,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     const res = await fetchImpl(url, {
       method,
       headers,
-      credentials,
+      credentials: credentials ?? defaultCredentials,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -323,17 +335,22 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
   }
 
   return {
-    getRulesMeta: () => requestJson("GET", buildUrl(rulesApiBase, "meta.json")),
-    getRulesJson: () => requestJson("GET", buildUrl(rulesApiBase, "rules.json")),
-    getRulesAsset: <T>(path: string) => requestJson("GET", buildUrl(rulesApiBase, path)),
+    getRulesMeta: () =>
+      requestJson("GET", buildUrl(rulesApiBase, "meta.json"), undefined, undefined, requestCredentials.rules),
+    getRulesJson: () =>
+      requestJson("GET", buildUrl(rulesApiBase, "rules.json"), undefined, undefined, requestCredentials.rules),
+    getRulesAsset: <T>(path: string) =>
+      requestJson("GET", buildUrl(rulesApiBase, path), undefined, undefined, requestCredentials.rules),
     getCalcSchemasIndex: () =>
-      requestJson("GET", buildUrl(calcApiBase, "schemas/index.json")),
+      requestJson("GET", buildUrl(calcApiBase, "schemas/index.json"), undefined, undefined, requestCredentials.calc),
     calcPost: <T>(path: string, payload: unknown) =>
-      requestJson<T>("POST", buildUrl(calcApiBase, path), payload ?? {}),
+      requestJson<T>("POST", buildUrl(calcApiBase, path), payload ?? {}, undefined, requestCredentials.calc),
     getCharacterSchema: () =>
-      requestJson("GET", buildUrl(characterApiBase, "schema.json")),
-    getAuthSession: () => requestJson("GET", buildUrl(characterApiBase, "auth/session")),
-    getAuthCsrf: () => requestJson("GET", buildUrl(characterApiBase, "auth/csrf")),
+      requestJson("GET", buildUrl(characterApiBase, "schema.json"), undefined, undefined, requestCredentials.character),
+    getAuthSession: () =>
+      requestJson("GET", buildUrl(characterApiBase, "auth/session"), undefined, undefined, requestCredentials.character),
+    getAuthCsrf: () =>
+      requestJson("GET", buildUrl(characterApiBase, "auth/csrf"), undefined, undefined, requestCredentials.character),
     login: async (email: string, password: string) => {
       const result = await requestJsonAllowError<CharacterAuthResult>(
         "POST",
