@@ -187,6 +187,10 @@ function toRulesApiBase(base: string): string {
   return `${trimTrailingSlash(base)}/rules-api/latest`;
 }
 
+export function resolveRulesAssetUrl(path: string, rulesApiBase: string = RULES_API_BASE): string {
+  return buildUrl(toRulesApiBase(rulesApiBase), path);
+}
+
 function toCalcApiBase(base: string): string {
   if (base.includes("/rules-api/calc")) return trimTrailingSlash(base);
   if (base.endsWith("/calc")) return `${trimTrailingSlash(base.slice(0, -"/calc".length))}/rules-api/calc`;
