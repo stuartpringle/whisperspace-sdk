@@ -1,0 +1,103 @@
+import type { CharacterRecordV1 } from "./types";
+
+function getNowIso(): string {
+  return new Date().toISOString();
+}
+
+function getUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `ws_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+}
+
+export function sanitizeCharacterFilename(value: string): string {
+  return String(value ?? "")
+    .replace(/[^a-z0-9-_]+/gi, "_")
+    .replace(/_{2,}/g, "_")
+    .replace(/^_+|_+$/g, "") || "whisperspace-character";
+}
+
+export function unwrapCharacterJsonPayload(raw: unknown): unknown {
+  if (raw && typeof raw === "object" && "sheet" in (raw as Record<string, unknown>)) {
+    return (raw as Record<string, unknown>).sheet;
+  }
+  return raw;
+}
+
+export function normalizeImportedCharacterRecord(raw: unknown): CharacterRecordV1 {
+  const obj = (unwrapCharacterJsonPayload(raw) ?? {}) as Record<string, any>;
+  const nowIso = getNowIso();
+  const armour = obj.armour ?? obj.armor;
+
+  return {
+    id: String(obj.id ?? "").trim() || getUuid(),
+    name: String(obj.name ?? ""),
+    background: String(obj.background ?? ""),
+    motivation: String(obj.motivation ?? ""),
+    attributes: {
+      phys: Number(obj?.attributes?.phys ?? 0),
+      ref: Number(obj?.attributes?.ref ?? 0),
+      soc: Number(obj?.attributes?.soc ?? 0),
+      ment: Number(obj?.attributes?.ment ?? 0),
+    },
+    skills: obj.skills && typeof obj.skills === "object" ? obj.skills : {},
+    learningFocus:
+      obj.learningFocus === "combat" || obj.learningFocus === "education" || obj.learningFocus === "vehicles"
+        ? obj.learningFocus
+        : undefined,
+    skillPoints: Number.isFinite(obj.skillPoints) ? Number(obj.skillPoints) : undefined,
+    stress: {
+      current: Number(obj?.stress?.current ?? 0),
+      cuf: Number(obj?.stress?.cuf ?? 0),
+      cufLoss: Number(obj?.stress?.cufLoss ?? 0),
+    },
+    wounds: {
+      light: Number(obj?.wounds?.light ?? 0),
+      moderate: Number(obj?.wounds?.moderate ?? 0),
+      heavy: Number(obj?.wounds?.heavy ?? 0),
+    },
+    weapons: Array.isArray(obj.weapons) ? obj.weapons : [],
+    armour: armour && typeof armour === "object" ? armour : undefined,
+    armours: Array.isArray(obj.armours) ? obj.armours : undefined,
+    equippedArmourId: typeof obj.equippedArmourId === "string" ? obj.equippedArmourId : undefined,
+    nanomancy:
+      obj.nanomancy && typeof obj.nanomancy === "object"
+        ? {
+            primaryField:
+              obj.nanomancy.primaryField === "burner" ||
+              obj.nanomancy.primaryField === "physic" ||
+              obj.nanomancy.primaryField === "kinetic"
+                ? obj.nanomancy.primaryField
+                : undefined,
+            knownEffects: Array.isArray(obj.nanomancy.knownEffects)
+              ? obj.nanomancy.knownEffects.filter((value: unknown) => typeof value === "string" && value.trim())
+              : [],
+            preferredND: Number.isFinite(obj.nanomancy.preferredND) ? Number(obj.nanomancy.preferredND) : undefined,
+          }
+        : undefined,
+    inventory: Array.isArray(obj.inventory) ? obj.inventory : [],
+    credits: Number.isFinite(obj.credits) ? Number(obj.credits) : 0,
+    feats: Array.isArray(obj.feats) ? obj.feats : [],
+    indomitable: Boolean(obj.indomitable),
+    notes: String(obj.notes ?? ""),
+    tags: Array.isArray(obj.tags) ? obj.tags.filter((value: unknown) => typeof value === "string") : undefined,
+    createdAt: String(obj.createdAt ?? "").trim() || nowIso,
+    updatedAt: String(obj.updatedAt ?? "").trim() || nowIso,
+    version: 1,
+  };
+}
+
+export function downloadCharacterJson(record: CharacterRecordV1, filenameBase?: string): void {
+  const blob = new Blob([JSON.stringify(record, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${sanitizeCharacterFilename(filenameBase || record.name || "whisperspace-character")}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
