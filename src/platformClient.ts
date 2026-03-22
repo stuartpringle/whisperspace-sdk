@@ -128,6 +128,11 @@ export type ObrRoomBackupLatestResponse =
   | { found: false; roomId: string; backup: null }
   | { found: true; roomId: string; backup: ObrRoomBackupEntry & { snapshot: ObrRoomBackupSnapshot } };
 
+export type ObrRoomBackupSaveResponse = {
+  ok: boolean;
+  backup: ObrRoomBackupEntry;
+};
+
 export type PlatformClient = {
   getRulesMeta: () => Promise<any>;
   getRulesJson: () => Promise<any>;
@@ -199,8 +204,9 @@ export type PlatformClient = {
     roomId: string,
     snapshot: ObrRoomBackupSnapshot,
     source: ObrRoomBackupSource,
-    capability: string
-  ) => Promise<{ ok: boolean; backup: ObrRoomBackupEntry }>;
+    capability: string,
+    csrfToken?: string
+  ) => Promise<ObrRoomBackupSaveResponse>;
 };
 
 function trimTrailingSlash(value: string): string {
@@ -614,13 +620,17 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       roomId: string,
       snapshot: ObrRoomBackupSnapshot,
       source: ObrRoomBackupSource,
-      capability: string
+      capability: string,
+      csrfToken?: string
     ) =>
       requestJson(
         "POST",
         buildUrl(characterApiBase, obrRoomBackupsPath(roomId)),
         { source, snapshot },
-        withRoomCapability(capability)
+        {
+          ...(withRoomCapability(capability) ?? {}),
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        }
       ),
   };
 }
