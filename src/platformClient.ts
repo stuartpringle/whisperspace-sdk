@@ -100,6 +100,34 @@ export type ObrRoomCapabilityResponse = {
   capability: string;
 };
 
+export type ObrRoomBackupSource = "manual" | "auto";
+
+export type ObrRoomBackupSheet = {
+  tokenId: string;
+  label: string;
+  characterInstanceId: string | null;
+  sheet: unknown;
+};
+
+export type ObrRoomBackupSnapshot = {
+  createdAt: number;
+  source: ObrRoomBackupSource;
+  sheets: ObrRoomBackupSheet[];
+};
+
+export type ObrRoomBackupEntry = {
+  id: string;
+  roomId: string;
+  createdAt: string;
+  source: ObrRoomBackupSource;
+  entryCount: number;
+  totalBytes: number;
+};
+
+export type ObrRoomBackupLatestResponse =
+  | { found: false; roomId: string; backup: null }
+  | { found: true; roomId: string; backup: ObrRoomBackupEntry & { snapshot: ObrRoomBackupSnapshot } };
+
 export type PlatformClient = {
   getRulesMeta: () => Promise<any>;
   getRulesJson: () => Promise<any>;
@@ -159,6 +187,20 @@ export type PlatformClient = {
     sheet: unknown,
     capability: string
   ) => Promise<any>;
+  listObrRoomBackups: (
+    roomId: string,
+    capability: string
+  ) => Promise<ObrRoomBackupEntry[]>;
+  getLatestObrRoomBackup: (
+    roomId: string,
+    capability: string
+  ) => Promise<ObrRoomBackupLatestResponse>;
+  saveObrRoomBackup: (
+    roomId: string,
+    snapshot: ObrRoomBackupSnapshot,
+    source: ObrRoomBackupSource,
+    capability: string
+  ) => Promise<{ ok: boolean; backup: ObrRoomBackupEntry }>;
 };
 
 function trimTrailingSlash(value: string): string {
@@ -330,6 +372,14 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     const encodedId = encodeURIComponent(characterInstanceId);
     const encodedRoomId = encodeURIComponent(roomId);
     return `obr-instance/${encodedId}?roomId=${encodedRoomId}`;
+  }
+
+  function obrRoomBackupsPath(roomId: string): string {
+    return `obr-room-backups?roomId=${encodeURIComponent(roomId)}`;
+  }
+
+  function obrRoomBackupsLatestPath(roomId: string): string {
+    return `obr-room-backups/latest?roomId=${encodeURIComponent(roomId)}`;
   }
 
   function withRoomCapability(capability: string): Record<string, string> | undefined {
@@ -544,6 +594,32 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         "PUT",
         buildUrl(characterApiBase, obrInstancePath(characterInstanceId, roomId)),
         { sheet },
+        withRoomCapability(capability)
+      ),
+    listObrRoomBackups: (roomId: string, capability: string) =>
+      requestJson(
+        "GET",
+        buildUrl(characterApiBase, obrRoomBackupsPath(roomId)),
+        undefined,
+        withRoomCapability(capability)
+      ),
+    getLatestObrRoomBackup: (roomId: string, capability: string) =>
+      requestJson(
+        "GET",
+        buildUrl(characterApiBase, obrRoomBackupsLatestPath(roomId)),
+        undefined,
+        withRoomCapability(capability)
+      ),
+    saveObrRoomBackup: (
+      roomId: string,
+      snapshot: ObrRoomBackupSnapshot,
+      source: ObrRoomBackupSource,
+      capability: string
+    ) =>
+      requestJson(
+        "POST",
+        buildUrl(characterApiBase, obrRoomBackupsPath(roomId)),
+        { source, snapshot },
         withRoomCapability(capability)
       ),
   };
