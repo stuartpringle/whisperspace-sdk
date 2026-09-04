@@ -24,6 +24,7 @@ export type Weapon = {
   bulk?: number;
   req?: string;
   cost?: number;
+  damageType?: string;
 };
 
 export type Feat = {
