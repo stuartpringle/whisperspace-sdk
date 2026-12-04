@@ -172,6 +172,48 @@ export const OBR_TOKEN_KEY_NPC = `${OBR_GM_EXT_ID}/npc`;
 /** Broadcast channel: show an NPC's portrait to everyone in the room (ObrNpcRevealMessage). */
 export const OBR_NPC_REVEAL_CHANNEL = `${OBR_GM_EXT_ID}/reveal-npc`;
 
+type ObrKeywordParams = Record<string, string | number | boolean>;
+
+/** A weapon on an NPC token, in the character sheet's weapon shape (so it can be given to a PC). */
+export type ObrNpcWeapon = {
+  id: string;
+  name: string;
+  skillId: string;
+  useDC: number;
+  damage: number;
+  range?: string;
+  damageType?: string;
+  ammo?: number;
+  keywords: string[];
+  /** `equipped: true` marks the weapon in hand; `ammoMax` as on character sheets. */
+  keywordParams: ObrKeywordParams;
+  /** Published weapon id (rules-api weapons.json) for gear; absent for natural attacks. */
+  gearId?: string;
+  notes?: string;
+  [extra: string]: unknown;
+};
+
+/** Armour on an NPC token, in the character sheet's armour shape. */
+export type ObrNpcArmour = {
+  id: string;
+  name: string;
+  protection: number;
+  durability: { current: number; max: number };
+  keywords: string[];
+  keywordParams: ObrKeywordParams;
+  gearId?: string;
+  /** Natural armour without Durability never breaks. */
+  natural?: boolean;
+  special?: string;
+  [extra: string]: unknown;
+};
+
+export type ObrNpcLoadout = {
+  weapons: ObrNpcWeapon[];
+  armours: ObrNpcArmour[];
+  equippedArmourId?: string;
+};
+
 export type ObrNpcTokenData = {
   npcId: string;
   /** Snapshot taken at spawn time, so tokens keep working if the NPC is edited or deleted. */
@@ -179,6 +221,8 @@ export type ObrNpcTokenData = {
   /** Wounds marked so far, per severity. */
   woundsTaken: NpcWounds;
   stress: number;
+  /** This token's own gear (ammo, durability, items given away); built from the record on first use. */
+  loadout?: ObrNpcLoadout;
 };
 
 export type ObrNpcRevealMessage = { name: string; imageUrl: string };
