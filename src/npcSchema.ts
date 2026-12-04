@@ -4,6 +4,8 @@ import {
   NPC_SPECIAL_KINDS,
   NPC_TIER_RULES,
   NPC_TIERS,
+  NPC_TYPE_LABELS,
+  NPC_WHISPER_TOUCHED_TYPES,
   NPC_TYPES,
   isNpcTier,
   npcExpectedCompetencyRatings,
@@ -230,6 +232,9 @@ export function validateNpcRecordV1(record: unknown): NpcValidationResult {
     if (attack?.source === "natural" && (attack.useDC == null || attack.damage == null)) {
       errors.push(`attacks[${i}] natural attacks need useDC and damage`);
     }
+  }
+  if (npc.whisperTouched === true && npc.type && !NPC_WHISPER_TOUCHED_TYPES.includes(npc.type)) {
+    errors.push(`${NPC_TYPE_LABELS[npc.type] ?? npc.type} NPCs cannot be Whisper-Touched (only living creatures can)`);
   }
   for (const [i, special] of (Array.isArray(npc.specials) ? npc.specials : []).entries()) {
     const kind = special?.kind ?? "special";

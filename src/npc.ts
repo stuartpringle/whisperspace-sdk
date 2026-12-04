@@ -178,6 +178,9 @@ export const NPC_DEFAULT_MOVEMENT_FT = 30;
 
 export const NPC_TYPES = ["human", "robot", "fauna", "flora", "nanite"] as const;
 export type NpcType = (typeof NPC_TYPES)[number];
+/** "Any living creature may be Whisper-Touched": machines and nanite entities cannot be. */
+export const NPC_WHISPER_TOUCHED_TYPES: readonly NpcType[] = ["human", "fauna", "flora"];
+
 export const NPC_TYPE_LABELS: Record<NpcType, string> = {
   human: "Human / Humanoid",
   robot: "Robot",

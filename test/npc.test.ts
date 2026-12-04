@@ -116,6 +116,13 @@ test("Whisper-Touched manifestations: slot costs follow the rules' example", asy
     "specials[1] (lesser manifestation) needs whisperTouched: true",
     "specials[2] (greater manifestation) needs whisperTouched: true",
   ]);
+  for (const type of ["robot", "nanite"] as const) {
+    assert.ok(
+      validateNpcRecordV1({ ...base, type }).errors.some((e) => e.includes("cannot be Whisper-Touched")),
+      `${type} must not be Whisper-Touched`,
+    );
+  }
+  assert.deepEqual(validateNpcRecordV1({ ...base, type: "flora" }).errors, []);
   const badCost = validateNpcRecordV1({ ...base, specials: [{ kind: "lesser", name: "x", effect: "y", cost: 2 }] });
   assert.equal(badCost.ok, false);
 
