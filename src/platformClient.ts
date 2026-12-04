@@ -431,7 +431,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       status: res.status,
       error: typeof payload?.error === "string" ? payload.error : res.statusText || "request_failed",
       details: payload?.details,
-      current: payload?.current,
+      current: payload?.details?.current ?? payload?.current,
     };
   }
 
