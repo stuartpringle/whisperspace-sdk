@@ -32,7 +32,7 @@ type RulesBlock = {
 };
 type RulesSection = { title?: string; content?: RulesBlock[]; sections?: RulesSection[] };
 
-/** Plain text of a rules table cell, keeping paragraphs and list items in order. */
+/** Plain text of a rules table cell, keeping paragraphs, list items and nested tables (one "a | b" line per row) in order. */
 export function rulesCellText(cell: RulesCell | undefined): string {
   if (!cell) return "";
   const parts: string[] = [];
@@ -41,6 +41,12 @@ export function rulesCellText(cell: RulesCell | undefined): string {
     if (block.type === "paragraph" && block.text?.trim()) parts.push(block.text.trim());
     if (block.type === "list") {
       for (const item of block.items ?? []) if (item.text?.trim()) parts.push(`• ${item.text.trim()}`);
+    }
+    if (block.type === "table") {
+      for (const row of block.rows ?? []) {
+        const line = row.map((nested) => rulesCellText(nested).replace(/\n+/g, " ")).join(" | ").trim();
+        if (line.replace(/[|\s]/g, "")) parts.push(line);
+      }
     }
   }
   return parts.join("\n");

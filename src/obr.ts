@@ -1,4 +1,5 @@
 import type { CharacterRecordV1 } from "./types";
+import type { NpcRecordV1, NpcWounds } from "./npc";
 
 export const OBR_EXT_ID = "com.whisperspace.sheet";
 
@@ -162,3 +163,22 @@ export function toCharacterRecordV1FromObrSheet(
     version: 1,
   };
 }
+
+// ---- GM extension: bestiary NPC tokens --------------------------------------
+
+export const OBR_GM_EXT_ID = "com.whisperspace.gm";
+/** Item metadata on a spawned NPC token: ObrNpcTokenData. */
+export const OBR_TOKEN_KEY_NPC = `${OBR_GM_EXT_ID}/npc`;
+/** Broadcast channel: show an NPC's portrait to everyone in the room (ObrNpcRevealMessage). */
+export const OBR_NPC_REVEAL_CHANNEL = `${OBR_GM_EXT_ID}/reveal-npc`;
+
+export type ObrNpcTokenData = {
+  npcId: string;
+  /** Snapshot taken at spawn time, so tokens keep working if the NPC is edited or deleted. */
+  record: NpcRecordV1;
+  /** Wounds marked so far, per severity. */
+  woundsTaken: NpcWounds;
+  stress: number;
+};
+
+export type ObrNpcRevealMessage = { name: string; imageUrl: string };

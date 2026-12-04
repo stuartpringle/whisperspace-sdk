@@ -12,3 +12,4 @@ export * from "./obr";
 export * from "./npc";
 export * from "./npcSchema";
 export * from "./npcRuleTables";
+export * from "./npcGear";
