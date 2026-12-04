@@ -46,6 +46,8 @@ export async function calcDamage(opts: {
   armour?: any;
   wounds?: any;
   stress?: any;
+  /** Wound track size; defaults to the PC track (4 light / 2 moderate / 1 heavy). NPCs pass their tier's track. */
+  woundCaps?: { light: number; moderate: number; heavy: number };
 }): Promise<{ wounds: any; armour?: any; stress: any; stressDelta: number }> {
   return postJson("/damage", opts);
 }
