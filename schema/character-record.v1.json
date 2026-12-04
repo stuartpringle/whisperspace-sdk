@@ -145,6 +145,9 @@
           },
           "cost": {
             "type": "number"
+          },
+          "damageType": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -153,6 +156,9 @@
     "armour": {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -198,9 +204,90 @@
         },
         "special": {
           "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "armours": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "keywordParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "protection": {
+            "type": "number"
+          },
+          "durability": {
+            "type": "object",
+            "properties": {
+              "current": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "bulk": {
+            "type": "number"
+          },
+          "req": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "special": {
+            "type": "string"
+          }
         },
-        "id": {
-          "type": "string"
+        "additionalProperties": false
+      }
+    },
+    "equippedArmourId": {
+      "type": "string"
+    },
+    "nanomancy": {
+      "type": "object",
+      "properties": {
+        "primaryField": {
+          "type": "string",
+          "enum": [
+            "burner",
+            "physic",
+            "kinetic"
+          ]
+        },
+        "knownEffects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "preferredND": {
+          "type": "number"
         }
       },
       "additionalProperties": false
@@ -321,90 +408,6 @@
       "enum": [
         1
       ]
-    },
-    "armours": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "keywords": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "keywordParams": {
-            "type": "object",
-            "additionalProperties": {
-              "type": [
-                "string",
-                "number",
-                "boolean"
-              ]
-            }
-          },
-          "protection": {
-            "type": "number"
-          },
-          "durability": {
-            "type": "object",
-            "properties": {
-              "current": {
-                "type": "number"
-              },
-              "max": {
-                "type": "number"
-              }
-            },
-            "additionalProperties": false
-          },
-          "bulk": {
-            "type": "number"
-          },
-          "req": {
-            "type": "string"
-          },
-          "cost": {
-            "type": "number"
-          },
-          "special": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "equippedArmourId": {
-      "type": "string"
-    },
-    "nanomancy": {
-      "type": "object",
-      "properties": {
-        "primaryField": {
-          "type": "string",
-          "enum": [
-            "burner",
-            "physic",
-            "kinetic"
-          ]
-        },
-        "knownEffects": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "preferredND": {
-          "type": "number"
-        }
-      },
-      "additionalProperties": false
     }
   },
   "additionalProperties": false

@@ -2,9 +2,11 @@
 // (the character API's PHP validator loads sdk/schema/*.json directly).
 // Usage: tsx scripts/write-schemas.ts [--check]
 import { readFile, writeFile } from "node:fs/promises";
+import { CharacterRecordV1Schema } from "../src/schema";
 import { NpcRecordV1Schema } from "../src/npcSchema";
 
 const outputs: Array<{ file: string; schema: unknown }> = [
+  { file: "../schema/character-record.v1.json", schema: CharacterRecordV1Schema },
   { file: "../schema/npc-record.v1.json", schema: NpcRecordV1Schema },
 ];
 

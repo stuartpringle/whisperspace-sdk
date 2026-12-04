@@ -63,6 +63,7 @@ export const CharacterRecordV1Schema = {
           bulk: { type: "number" },
           req: { type: "string" },
           cost: { type: "number" },
+          damageType: { type: "string" },
         },
         additionalProperties: false,
       },
