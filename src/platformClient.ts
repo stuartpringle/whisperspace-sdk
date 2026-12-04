@@ -72,6 +72,22 @@ export type NpcSummary = NpcMeta & {
 export type NpcResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string; details?: unknown; current?: NpcRecordV1 };
+export type NpcImageJobStatus = "queued" | "running" | "done" | "failed";
+/** An AI image generation job (admin only). */
+export type NpcImageJob = {
+  id: string;
+  npcId: string;
+  kind: NpcImageKind;
+  status: NpcImageJobStatus;
+  attempts: number;
+  /** Last error; also set on a queued job that is waiting out a plan limit. */
+  error: string | null;
+  notBefore: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+};
+export type NpcImageStyle = { style: string; default: string };
 export type NpcWriteOptions = { csrfToken?: string; visibility?: NpcVisibility; ifUnmodifiedSince?: string };
 
 export type PlatformClientHttpError = Error & { status?: number };
@@ -242,6 +258,14 @@ export type PlatformClient = {
   copyNpc: (id: string, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
+  /** Admin: queue an AI-generated image; `prompt` is the subject (see buildNpcImagePrompt). */
+  generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
+  /** Admin: the latest generation job per image kind. */
+  getNpcImageJobs: (id: string) => Promise<NpcResult<{ jobs: Partial<Record<NpcImageKind, NpcImageJob>> }>>;
+  /** Admin: the house art style put in front of every generated image. */
+  getNpcImageStyle: () => Promise<NpcResult<NpcImageStyle>>;
+  /** Admin: set the house art style; an empty string restores the default. */
+  setNpcImageStyle: (style: string, csrfToken?: string) => Promise<NpcResult<NpcImageStyle>>;
 };
 
 function trimTrailingSlash(value: string): string {
@@ -722,5 +746,10 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     uploadNpcImage: (id, kind, image, csrfToken) =>
       npcRequest("POST", npcPath(id, `/images/${kind}`), { body: image, csrfToken }),
     deleteNpcImage: (id, kind, csrfToken) => npcRequest("DELETE", npcPath(id, `/images/${kind}`), { csrfToken }),
+    generateNpcImage: (id, kind, prompt, csrfToken) =>
+      npcRequest("POST", npcPath(id, `/images/${kind}/generate`), { json: { prompt }, csrfToken }),
+    getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
+    getNpcImageStyle: () => npcRequest("GET", "npc-image-style"),
+    setNpcImageStyle: (style, csrfToken) => npcRequest("PUT", "npc-image-style", { json: { style }, csrfToken }),
   };
 }

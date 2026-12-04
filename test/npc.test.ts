@@ -291,3 +291,24 @@ test("pick-list tables are read from the published rules chapter", { skip: !have
   assert.ok(!tables.greater.find((o) => o.name === "Folded Distance")?.variableCost);
   assert.ok(tables.greater.every((o) => o.effect.length > 0));
 });
+
+test("buildNpcImagePrompt drafts a subject from the stat block", async () => {
+  const { buildNpcImagePrompt } = await import("../src/npc");
+  const prompt = buildNpcImagePrompt({
+    name: "Dock Warden",
+    type: "human",
+    faction: "Harbour Authority",
+    description: "Grizzled and suspicious",
+    attacks: [{ source: "gear", gearId: "pulse-rifle", name: "Pulse Rifle" }],
+    armour: [{ source: "natural", name: "" }],
+    whisperTouched: true,
+  });
+  assert.equal(
+    prompt.split(". ")[0],
+    "Dock Warden, a human or humanoid of the Harbour Authority",
+  );
+  assert.match(prompt, /Grizzled and suspicious\. Armed with: Pulse Rifle\./);
+  assert.doesNotMatch(prompt, /Wearing/, "blank armour names are skipped");
+  assert.match(prompt, /Whisper-touched/);
+  assert.equal(buildNpcImagePrompt({ name: "", type: "flora" }), "a plant or plant-like organism.");
+});

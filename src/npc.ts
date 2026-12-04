@@ -360,3 +360,37 @@ export function formatNpcWounds(wounds: NpcWounds): string {
   if (wounds.heavy) parts.push(`${wounds.heavy}H`);
   return parts.join(" / ");
 }
+
+// ---- AI image prompts --------------------------------------------------------
+
+const NPC_IMAGE_TYPE_NOUNS: Record<NpcType, string> = {
+  human: "a human or humanoid",
+  robot: "a robot",
+  fauna: "an animal or creature",
+  flora: "a plant or plant-like organism",
+  nanite: "a nanite entity, a shifting swarm of microscopic machines",
+};
+
+/**
+ * A first draft of the subject description for an AI-generated portrait or token,
+ * built from the stat block. The server adds the house art style and the framing
+ * for the image kind; the editor lets the user rewrite this before generating.
+ */
+export function buildNpcImagePrompt(
+  npc: Pick<NpcRecordV1, "name" | "type" | "whisperTouched" | "faction" | "description" | "attacks" | "armour">,
+): string {
+  const parts: string[] = [];
+  const name = npc.name.trim();
+  const faction = npc.faction?.trim();
+  parts.push(`${name ? `${name}, ` : ""}${NPC_IMAGE_TYPE_NOUNS[npc.type]}${faction ? ` of the ${faction}` : ""}.`);
+  const description = npc.description?.trim();
+  if (description) parts.push(/[.!?]$/.test(description) ? description : `${description}.`);
+  const weapons = (npc.attacks ?? []).map((a) => a.name.trim()).filter(Boolean);
+  if (weapons.length) parts.push(`${npc.type === "human" || npc.type === "robot" ? "Armed with" : "Attacks with"}: ${weapons.join(", ")}.`);
+  const armour = (npc.armour ?? []).map((a) => a.name.trim()).filter(Boolean);
+  if (armour.length) parts.push(`${npc.type === "human" ? "Wearing" : "Protected by"}: ${armour.join(", ")}.`);
+  if (npc.whisperTouched) {
+    parts.push("Whisper-touched: subtly wrong in an uncanny way, with faint signs of an alien influence (an unnatural glint in the eyes, slightly distorted features or light).");
+  }
+  return parts.join(" ");
+}
