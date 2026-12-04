@@ -311,4 +311,18 @@ test("buildNpcImagePrompt drafts a subject from the stat block", async () => {
   assert.doesNotMatch(prompt, /Wearing/, "blank armour names are skipped");
   assert.match(prompt, /Whisper-touched/);
   assert.equal(buildNpcImagePrompt({ name: "", type: "flora" }), "a plant or plant-like organism.");
+  const touched = buildNpcImagePrompt({
+    name: "Hollow Saint",
+    type: "human",
+    whisperTouched: true,
+    specials: [
+      { name: "Opening Strike", effect: "Gain +1 Bonus Die to the first attack made during combat." },
+      { name: "Wrong Shadow", effect: "Its shadow sometimes moves independently.", kind: "unsettling" },
+      { name: "Out of Step", effect: "1 reaction. ...", kind: "lesser" },
+      { name: "Unsettling Presence (X)", effect: "...", kind: "greater", cost: 2 },
+    ],
+  });
+  assert.match(touched, /its strangeness: Wrong Shadow \(Its shadow sometimes moves independently\)/);
+  assert.match(touched, /hint at its Whisperspace powers: Out of Step, Unsettling Presence\./);
+  assert.doesNotMatch(touched, /Opening Strike|subtly wrong in an uncanny way/, "plain Specials and the generic line are left out");
 });

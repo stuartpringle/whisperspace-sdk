@@ -377,7 +377,7 @@ const NPC_IMAGE_TYPE_NOUNS: Record<NpcType, string> = {
  * for the image kind; the editor lets the user rewrite this before generating.
  */
 export function buildNpcImagePrompt(
-  npc: Pick<NpcRecordV1, "name" | "type" | "whisperTouched" | "faction" | "description" | "attacks" | "armour">,
+  npc: Pick<NpcRecordV1, "name" | "type" | "whisperTouched" | "faction" | "description" | "attacks" | "armour" | "specials">,
 ): string {
   const parts: string[] = [];
   const name = npc.name.trim();
@@ -389,8 +389,25 @@ export function buildNpcImagePrompt(
   if (weapons.length) parts.push(`${npc.type === "human" || npc.type === "robot" ? "Armed with" : "Attacks with"}: ${weapons.join(", ")}.`);
   const armour = (npc.armour ?? []).map((a) => a.name.trim()).filter(Boolean);
   if (armour.length) parts.push(`${npc.type === "human" ? "Wearing" : "Protected by"}: ${armour.join(", ")}.`);
-  if (npc.whisperTouched) {
-    parts.push("Whisper-touched: subtly wrong in an uncanny way, with faint signs of an alien influence (an unnatural glint in the eyes, slightly distorted features or light).");
+  // Unsettling Manifestations are descriptive, so their text goes in; Lesser/Greater ones are
+  // mechanical, so only their (evocative) names do. Plain Specials are mechanics: left out.
+  const specials = npc.specials ?? [];
+  const unsettling = specials
+    .filter((s) => s.kind === "unsettling" && s.name.trim())
+    .map((s) => (s.effect.trim() ? `${s.name.trim()} (${s.effect.trim().replace(/[.\s]+$/, "")})` : s.name.trim()));
+  const powers = specials
+    .filter((s) => (s.kind === "lesser" || s.kind === "greater") && s.name.trim())
+    .map((s) => s.name.replace(/\s*\(X\)\s*$/i, "").trim());
+  if (npc.whisperTouched || unsettling.length || powers.length) {
+    const hints = [
+      ...(unsettling.length ? [`its strangeness: ${unsettling.join("; ")}`] : []),
+      ...(powers.length ? [`hint at its Whisperspace powers: ${powers.join(", ")}`] : []),
+    ];
+    parts.push(
+      hints.length
+        ? `Whisper-touched, shown subtly and uncannily rather than as obvious magic; ${hints.join("; ")}.`
+        : "Whisper-touched: subtly wrong in an uncanny way, with faint signs of an alien influence (an unnatural glint in the eyes, slightly distorted features or light).",
+    );
   }
   return parts.join(" ");
 }

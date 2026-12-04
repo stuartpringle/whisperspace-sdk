@@ -87,7 +87,19 @@ export type NpcImageJob = {
   updatedAt: string;
   finishedAt: string | null;
 };
-export type NpcImageStyle = { style: string; default: string };
+/** Visual notes added to a generated image when an NPC's faction matches `name` or an alias. */
+export type NpcImageFactionNote = { name: string; aliases?: string[]; notes: string };
+/** The admin-editable text put in front of every generated image, with the built-in defaults. */
+export type NpcImageStyle = {
+  style: string;
+  default: string;
+  setting: string;
+  defaultSetting: string;
+  factions: NpcImageFactionNote[];
+  defaultFactions: NpcImageFactionNote[];
+};
+/** Fields to change; an empty style/setting or `factions: null` restores the default. */
+export type NpcImageStyleUpdate = { style?: string; setting?: string; factions?: NpcImageFactionNote[] | null };
 export type NpcWriteOptions = { csrfToken?: string; visibility?: NpcVisibility; ifUnmodifiedSince?: string };
 
 export type PlatformClientHttpError = Error & { status?: number };
@@ -260,12 +272,12 @@ export type PlatformClient = {
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   /** Admin: queue an AI-generated image; `prompt` is the subject (see buildNpcImagePrompt). */
   generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
-  /** Admin: the latest generation job per image kind. */
-  getNpcImageJobs: (id: string) => Promise<NpcResult<{ jobs: Partial<Record<NpcImageKind, NpcImageJob>> }>>;
-  /** Admin: the house art style put in front of every generated image. */
+  /** Admin: the latest generation job per image kind, and which faction notes the saved NPC gets. */
+  getNpcImageJobs: (id: string) => Promise<NpcResult<{ jobs: Partial<Record<NpcImageKind, NpcImageJob>>; factionLook: string | null }>>;
+  /** Admin: the house art style, setting primer and faction notes put in front of every generated image. */
   getNpcImageStyle: () => Promise<NpcResult<NpcImageStyle>>;
-  /** Admin: set the house art style; an empty string restores the default. */
-  setNpcImageStyle: (style: string, csrfToken?: string) => Promise<NpcResult<NpcImageStyle>>;
+  /** Admin: change any of them. */
+  setNpcImageStyle: (update: NpcImageStyleUpdate, csrfToken?: string) => Promise<NpcResult<NpcImageStyle>>;
 };
 
 function trimTrailingSlash(value: string): string {
@@ -750,6 +762,6 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       npcRequest("POST", npcPath(id, `/images/${kind}/generate`), { json: { prompt }, csrfToken }),
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
     getNpcImageStyle: () => npcRequest("GET", "npc-image-style"),
-    setNpcImageStyle: (style, csrfToken) => npcRequest("PUT", "npc-image-style", { json: { style }, csrfToken }),
+    setNpcImageStyle: (update, csrfToken) => npcRequest("PUT", "npc-image-style", { json: update, csrfToken }),
   };
 }
