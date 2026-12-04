@@ -274,3 +274,20 @@ test("every Competency and every PC skill is covered by the rules' Competency li
   }
   assert.equal(Object.keys(NPC_SKILL_COMPETENCY).length, all.length, "NPC_SKILL_COMPETENCY maps skills the rules no longer have");
 });
+
+test("pick-list tables are read from the published rules chapter", { skip: !haveRules && "rules-api output not found" }, async () => {
+  const { extractNpcRuleTables } = await import("../src/npcRuleTables");
+  const tables = extractNpcRuleTables(JSON.parse(await readFile(chapterPath, "utf-8")));
+  assert.equal(tables.specials.length, 12, "d12 Specials");
+  assert.equal(tables.tactics.length, 12, "d12 Tactics");
+  assert.equal(tables.unsettling.length, 8);
+  assert.equal(tables.lesser.length, 8);
+  assert.equal(tables.greater.length, 10);
+  assert.equal(tables.specials[3].name, "Opening Strike");
+  assert.match(tables.specials[3].effect, /Bonus Die/);
+  assert.equal(tables.tactics[4].name, "Defensive");
+  const visions = tables.greater.find((o) => o.name.startsWith("Visions of the Void"));
+  assert.ok(visions?.variableCost, "(X) manifestations are flagged");
+  assert.ok(!tables.greater.find((o) => o.name === "Folded Distance")?.variableCost);
+  assert.ok(tables.greater.every((o) => o.effect.length > 0));
+});

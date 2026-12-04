@@ -1,4 +1,5 @@
 import type { CharacterRecordV1 } from "./types";
+import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import {
   CALC_API_BASE,
   CHARACTER_API_BASE,
@@ -26,7 +27,7 @@ export type PlatformClientOptions = {
 };
 
 export type CharacterSession = {
-  user: { id: string; email: string } | null;
+  user: { id: string; email: string; isAdmin?: boolean } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -46,6 +47,32 @@ export type CharacterPasswordActionResult = {
   ok?: boolean;
   error?: string;
 };
+
+export type NpcVisibility = "private" | "public" | "official";
+export type NpcListScope = "default" | "official" | "public" | "mine" | "all";
+export type NpcImageKind = "portrait" | "token";
+export type NpcMeta = {
+  visibility: NpcVisibility;
+  owned: boolean;
+  editable: boolean;
+  sourceNpcId: string | null;
+};
+export type NpcEnvelope = { record: NpcRecordV1; meta: NpcMeta };
+export type NpcSummary = NpcMeta & {
+  id: string;
+  name: string;
+  tier: NpcTier;
+  type: NpcType;
+  whisperTouched: boolean;
+  faction: string | null;
+  images: { portrait?: string; token?: string };
+  updatedAt: string;
+};
+/** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
+export type NpcResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number; error: string; details?: unknown; current?: NpcRecordV1 };
+export type NpcWriteOptions = { csrfToken?: string; visibility?: NpcVisibility; ifUnmodifiedSince?: string };
 
 export type PlatformClientHttpError = Error & { status?: number };
 
@@ -207,6 +234,14 @@ export type PlatformClient = {
     capability: string,
     csrfToken?: string
   ) => Promise<ObrRoomBackupSaveResponse>;
+  listNpcs: (scope?: NpcListScope) => Promise<NpcResult<{ items: NpcSummary[] }>>;
+  getNpc: (id: string) => Promise<NpcResult<NpcEnvelope>>;
+  createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
+  updateNpc: (id: string, record: NpcRecordV1, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
+  deleteNpc: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  copyNpc: (id: string, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
+  uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
+  deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
 };
 
 function trimTrailingSlash(value: string): string {
@@ -366,6 +401,46 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       status: res.status,
       payload: await readJsonSafe<T>(res),
     };
+  }
+
+  async function npcRequest<T>(
+    method: string,
+    path: string,
+    init: { json?: unknown; body?: Blob; csrfToken?: string; headers?: Record<string, string> } = {}
+  ): Promise<NpcResult<T>> {
+    const headers: Record<string, string> = { ...baseHeaders, ...(init.headers ?? {}) };
+    if (init.csrfToken) headers["X-CSRF-Token"] = init.csrfToken;
+    let body: BodyInit | undefined;
+    if (init.json !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(init.json);
+    } else if (init.body !== undefined) {
+      headers["Content-Type"] = init.body.type || "application/octet-stream";
+      body = init.body;
+    }
+    const res = await fetchImpl(buildUrl(characterApiBase, path), {
+      method,
+      headers,
+      credentials: requestCredentials.character,
+      body,
+    });
+    const payload = (await readJsonSafe<any>(res)) as any;
+    if (res.ok) return { ok: true, data: payload as T };
+    return {
+      ok: false,
+      status: res.status,
+      error: typeof payload?.error === "string" ? payload.error : res.statusText || "request_failed",
+      details: payload?.details,
+      current: payload?.current,
+    };
+  }
+
+  function npcPath(id: string, suffix = ""): string {
+    return `npcs/${encodeURIComponent(id)}${suffix}`;
+  }
+
+  function npcWritePath(path: string, visibility?: NpcVisibility): string {
+    return visibility ? `${path}?visibility=${visibility}` : path;
   }
 
   function withVisibility(path: string, visibility?: "public" | "private"): string {
@@ -632,5 +707,20 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
           ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         }
       ),
+    listNpcs: (scope = "default") => npcRequest("GET", `npcs?scope=${scope}`),
+    getNpc: (id) => npcRequest("GET", npcPath(id)),
+    createNpc: (record, options = {}) =>
+      npcRequest("POST", npcWritePath("npcs", options.visibility), { json: record, csrfToken: options.csrfToken }),
+    updateNpc: (id, record, options = {}) =>
+      npcRequest("PUT", npcWritePath(npcPath(id), options.visibility), {
+        json: record,
+        csrfToken: options.csrfToken,
+        headers: options.ifUnmodifiedSince ? { "If-Unmodified-Since": options.ifUnmodifiedSince } : undefined,
+      }),
+    deleteNpc: (id, csrfToken) => npcRequest("DELETE", npcPath(id), { csrfToken }),
+    copyNpc: (id, csrfToken) => npcRequest("POST", npcPath(id, "/copy"), { csrfToken }),
+    uploadNpcImage: (id, kind, image, csrfToken) =>
+      npcRequest("POST", npcPath(id, `/images/${kind}`), { body: image, csrfToken }),
+    deleteNpcImage: (id, kind, csrfToken) => npcRequest("DELETE", npcPath(id, `/images/${kind}`), { csrfToken }),
   };
 }
