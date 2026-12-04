@@ -268,7 +268,8 @@ export type PlatformClient = {
   updateNpc: (id: string, record: NpcRecordV1, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpc: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   copyNpc: (id: string, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
-  uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
+  /** Tokens are cropped round with a ring frame unless `options.frame` is false (an already-finished token). */
+  uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string, options?: { frame?: boolean }) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   /** Admin: queue an AI-generated image; `prompt` is the subject (see buildNpcImagePrompt). */
   generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
@@ -755,8 +756,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       }),
     deleteNpc: (id, csrfToken) => npcRequest("DELETE", npcPath(id), { csrfToken }),
     copyNpc: (id, csrfToken) => npcRequest("POST", npcPath(id, "/copy"), { csrfToken }),
-    uploadNpcImage: (id, kind, image, csrfToken) =>
-      npcRequest("POST", npcPath(id, `/images/${kind}`), { body: image, csrfToken }),
+    uploadNpcImage: (id, kind, image, csrfToken, options = {}) =>
+      npcRequest("POST", npcPath(id, `/images/${kind}${options.frame === false ? "?frame=0" : ""}`), { body: image, csrfToken }),
     deleteNpcImage: (id, kind, csrfToken) => npcRequest("DELETE", npcPath(id, `/images/${kind}`), { csrfToken }),
     generateNpcImage: (id, kind, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, `/images/${kind}/generate`), { json: { prompt }, csrfToken }),
