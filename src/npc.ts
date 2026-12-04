@@ -1,0 +1,340 @@
+// NPC / bestiary stat blocks, following the "Enemy NPCs, Villains, and Monsters"
+// chapter of the rules. NPCs do not use PC attributes/skills: they roll
+// 1d12 + a broad Competency, and everything else hangs off their Tier.
+//
+// The numeric tables below mirror the rules chapter; test/npc.test.ts compares
+// them against the published chapter so a rules edit cannot drift silently.
+
+export const NPC_COMPETENCY_IDS = [
+  "physical",
+  "reflex",
+  "social",
+  "toughness",
+  "willpower",
+  "mental",
+  "cybernetics",
+  "melee",
+  "ranged",
+  "military",
+  "technical",
+  "piloting",
+  "gunnery",
+] as const;
+
+export type NpcCompetencyId = (typeof NPC_COMPETENCY_IDS)[number];
+
+export const NPC_COMPETENCY_LABELS: Record<NpcCompetencyId, string> = {
+  physical: "Physical",
+  reflex: "Reflex",
+  social: "Social",
+  toughness: "Toughness",
+  willpower: "Willpower",
+  mental: "Mental",
+  cybernetics: "Cybernetics",
+  melee: "Melee",
+  ranged: "Ranged",
+  military: "Military",
+  technical: "Technical",
+  piloting: "Piloting",
+  gunnery: "Gunnery",
+};
+
+/** Which Competency an NPC rolls when a rule calls for a given PC skill. */
+export const NPC_SKILL_COMPETENCY: Record<string, NpcCompetencyId> = {
+  athletics: "physical",
+  powerlift: "physical",
+  balance: "reflex",
+  evade: "reflex",
+  finesse: "reflex",
+  instinct: "reflex",
+  stealth: "reflex",
+  bearing: "social",
+  negotiate: "social",
+  persuade: "social",
+  streetwise: "social",
+  subterfuge: "social",
+  toughness: "toughness",
+  endurance: "toughness",
+  willpower: "willpower",
+  composure: "willpower",
+  observe: "mental",
+  psychology: "mental",
+  recall: "mental",
+  history: "mental",
+  linguistics: "mental",
+  natural_sciences: "mental",
+  research: "mental",
+  cybernetics: "cybernetics",
+  melee_weapons: "melee",
+  melee_unarmed: "melee",
+  weapons_light: "ranged",
+  weapons_medium: "ranged",
+  weapons_heavy: "ranged",
+  weapons_exotic: "ranged",
+  tactics: "military",
+  explosives: "military",
+  power_armour: "military",
+  material_sciences: "technical",
+  computers: "technical",
+  cryptology: "technical",
+  electronics: "technical",
+  engineering: "technical",
+  first_aid: "technical",
+  forgery: "technical",
+  piloting: "piloting",
+  navigation: "piloting",
+  remote_operation: "piloting",
+  sensors: "piloting",
+  systems_interface: "piloting",
+  gunnery: "gunnery",
+};
+
+/** "When a rule calls for a general Attribute check, use the most relevant Competency." */
+export const NPC_ATTRIBUTE_COMPETENCY: Record<"phys" | "ref" | "soc" | "ment", NpcCompetencyId> = {
+  phys: "physical",
+  ref: "reflex",
+  soc: "social",
+  ment: "mental",
+};
+
+export type NpcTier = 0 | 1 | 2 | 3 | 4 | 5;
+export const NPC_TIERS: readonly NpcTier[] = [0, 1, 2, 3, 4, 5];
+
+export type NpcWounds = { light: number; moderate: number; heavy: number };
+export type NpcRange = { min: number; max: number | null };
+export type NpcCompetencySlot = { rating: number; count: number };
+
+export type NpcTierRules = {
+  tier: NpcTier;
+  typical: string;
+  wounds: NpcWounds;
+  stressLimit: number;
+  /** Starting-point Competency distribution, highest rating first. */
+  competencies: NpcCompetencySlot[];
+  /** Typical natural attack damage (max null = open-ended, e.g. "4+"). */
+  naturalDamage: NpcRange;
+  /** Typical Protection. */
+  protection: NpcRange;
+};
+
+export const NPC_TIER_RULES: Record<NpcTier, NpcTierRules> = {
+  0: {
+    tier: 0,
+    typical: "Fodder, weak creatures, swarms",
+    wounds: { light: 2, moderate: 0, heavy: 0 },
+    stressLimit: 2,
+    competencies: [{ rating: 1, count: 1 }],
+    naturalDamage: { min: 1, max: 1 },
+    protection: { min: 0, max: 0 },
+  },
+  1: {
+    tier: 1,
+    typical: "Weak threats, common guards",
+    wounds: { light: 3, moderate: 1, heavy: 0 },
+    stressLimit: 3,
+    competencies: [{ rating: 2, count: 1 }, { rating: 1, count: 1 }],
+    naturalDamage: { min: 2, max: 2 },
+    protection: { min: 1, max: 1 },
+  },
+  2: {
+    tier: 2,
+    typical: "Standard foes, experienced combatants",
+    wounds: { light: 4, moderate: 2, heavy: 1 },
+    stressLimit: 4,
+    competencies: [{ rating: 3, count: 1 }, { rating: 2, count: 2 }],
+    naturalDamage: { min: 2, max: 3 },
+    protection: { min: 1, max: 2 },
+  },
+  3: {
+    tier: 3,
+    typical: "Dangerous enemies, veterans",
+    wounds: { light: 4, moderate: 2, heavy: 1 },
+    stressLimit: 5,
+    competencies: [{ rating: 3, count: 2 }, { rating: 2, count: 2 }],
+    naturalDamage: { min: 3, max: 3 },
+    protection: { min: 2, max: 2 },
+  },
+  4: {
+    tier: 4,
+    typical: "Elite enemies, powerful leaders",
+    wounds: { light: 5, moderate: 3, heavy: 1 },
+    stressLimit: 6,
+    competencies: [{ rating: 4, count: 2 }, { rating: 3, count: 2 }],
+    naturalDamage: { min: 3, max: 4 },
+    protection: { min: 2, max: 3 },
+  },
+  5: {
+    tier: 5,
+    typical: "Major villains, exceptional threats",
+    wounds: { light: 6, moderate: 3, heavy: 2 },
+    stressLimit: 7,
+    competencies: [{ rating: 5, count: 2 }, { rating: 4, count: 2 }],
+    naturalDamage: { min: 4, max: null },
+    protection: { min: 3, max: 3 },
+  },
+};
+
+export const NPC_DEFAULT_MOVEMENT_FT = 30;
+
+export const NPC_TYPES = ["human", "robot", "fauna", "flora", "nanite"] as const;
+export type NpcType = (typeof NPC_TYPES)[number];
+export const NPC_TYPE_LABELS: Record<NpcType, string> = {
+  human: "Human / Humanoid",
+  robot: "Robot",
+  fauna: "Fauna",
+  flora: "Flora",
+  nanite: "Nanite Entity",
+};
+
+export type NpcNaturalAttackKind = "quick" | "standard" | "powerful";
+export type NpcNaturalAttackOption = {
+  kind: NpcNaturalAttackKind;
+  label: string;
+  /** Inclusive 1d6 roll range for the optional generator. */
+  roll: [number, number];
+  useDC: number;
+  damageModifier: number;
+};
+
+export const NPC_NATURAL_ATTACK_OPTIONS: readonly NpcNaturalAttackOption[] = [
+  { kind: "quick", label: "Quick", roll: [1, 2], useDC: 7, damageModifier: -1 },
+  { kind: "standard", label: "Standard", roll: [3, 4], useDC: 8, damageModifier: 0 },
+  { kind: "powerful", label: "Powerful", roll: [5, 6], useDC: 10, damageModifier: 1 },
+];
+
+// ---- Record shape -----------------------------------------------------------
+
+export type NpcAttack = {
+  /** "gear": a published weapon, stats come from the rules by gearId. "natural": stats stored here. */
+  source: "gear" | "natural";
+  gearId?: string;
+  name: string;
+  useDC?: number;
+  damage?: number;
+  range?: string;
+  damageType?: string;
+  keywords?: string[];
+  notes?: string;
+};
+
+export type NpcArmour = {
+  source: "gear" | "natural";
+  gearId?: string;
+  name: string;
+  protection?: number;
+  durability?: number;
+  keywords?: string[];
+  notes?: string;
+};
+
+export type NpcSpecial = { name: string; effect: string };
+export type NpcTactics = { name?: string; text: string };
+export type NpcImages = { portrait?: string; token?: string };
+
+export type NpcRecordV1 = {
+  id: string;
+  version: 1;
+  name: string;
+  tier: NpcTier;
+  type: NpcType;
+  whisperTouched?: boolean;
+  faction?: string;
+  description?: string;
+  /** Feet; defaults to NPC_DEFAULT_MOVEMENT_FT. */
+  movement?: number;
+  /** Override for unusual wound tracks; defaults to the tier's. */
+  wounds?: NpcWounds;
+  /** Override; defaults to the tier's. */
+  stressLimit?: number;
+  /** Only Competencies above +0 need to be listed. */
+  competencies: Partial<Record<NpcCompetencyId, number>>;
+  attacks?: NpcAttack[];
+  armour?: NpcArmour[];
+  specials?: NpcSpecial[];
+  tactics?: NpcTactics;
+  images?: NpcImages;
+  tags?: string[];
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// ---- Helpers ----------------------------------------------------------------
+
+export function isNpcTier(value: unknown): value is NpcTier {
+  return typeof value === "number" && (NPC_TIERS as readonly number[]).includes(value);
+}
+
+export function npcTierRules(tier: NpcTier): NpcTierRules {
+  return NPC_TIER_RULES[tier];
+}
+
+/** Effective wounds / Stress Limit / movement, applying tier defaults. */
+export function resolveNpcStats(record: Pick<NpcRecordV1, "tier" | "wounds" | "stressLimit" | "movement">) {
+  const rules = NPC_TIER_RULES[record.tier];
+  return {
+    wounds: record.wounds ?? { ...rules.wounds },
+    stressLimit: record.stressLimit ?? rules.stressLimit,
+    movement: record.movement ?? NPC_DEFAULT_MOVEMENT_FT,
+  };
+}
+
+/** Unlisted Competencies are +0. */
+export function npcCompetency(record: Pick<NpcRecordV1, "competencies">, id: NpcCompetencyId): number {
+  return record.competencies[id] ?? 0;
+}
+
+/** Modifier an NPC uses when a rule asks for a PC skill (e.g. Parry → Melee). */
+export function npcModifierForSkill(record: Pick<NpcRecordV1, "competencies">, skillId: string): number {
+  const id = NPC_SKILL_COMPETENCY[skillId];
+  return id ? npcCompetency(record, id) : 0;
+}
+
+/** All 13 Competencies with their effective modifier, for a "show all" view. */
+export function listNpcCompetencies(record: Pick<NpcRecordV1, "competencies">) {
+  return NPC_COMPETENCY_IDS.map((id) => ({
+    id,
+    label: NPC_COMPETENCY_LABELS[id],
+    value: npcCompetency(record, id),
+    listed: record.competencies[id] != null && record.competencies[id] !== 0,
+  }));
+}
+
+/** Expand the tier's distribution into ratings, highest first: Tier 2 → [3, 2, 2]. */
+export function npcExpectedCompetencyRatings(tier: NpcTier): number[] {
+  return NPC_TIER_RULES[tier].competencies.flatMap((slot) => Array<number>(slot.count).fill(slot.rating));
+}
+
+export function npcNaturalAttackOptionForRoll(d6: number): NpcNaturalAttackOption {
+  const option = NPC_NATURAL_ATTACK_OPTIONS.find((o) => d6 >= o.roll[0] && d6 <= o.roll[1]);
+  if (!option) throw new RangeError(`d6 roll must be 1-6, got ${d6}`);
+  return option;
+}
+
+/**
+ * Optional Natural Attack Generator: base damage from the tier (defaults to the
+ * low end of its range), adjusted by the chosen/rolled attack type.
+ */
+export function buildNpcNaturalAttack(
+  tier: NpcTier,
+  kind: NpcNaturalAttackKind,
+  fields: Omit<NpcAttack, "source" | "useDC" | "damage"> & { baseDamage?: number },
+): NpcAttack {
+  const option = NPC_NATURAL_ATTACK_OPTIONS.find((o) => o.kind === kind);
+  if (!option) throw new RangeError(`unknown natural attack kind: ${kind}`);
+  const { baseDamage, ...rest } = fields;
+  const base = baseDamage ?? NPC_TIER_RULES[tier].naturalDamage.min;
+  return {
+    ...rest,
+    source: "natural",
+    useDC: option.useDC,
+    damage: Math.max(1, base + option.damageModifier),
+  };
+}
+
+export function formatNpcWounds(wounds: NpcWounds): string {
+  const parts = [`${wounds.light}L`];
+  if (wounds.moderate) parts.push(`${wounds.moderate}M`);
+  if (wounds.heavy) parts.push(`${wounds.heavy}H`);
+  return parts.join(" / ");
+}

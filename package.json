@@ -4,7 +4,9 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test:schema": "tsx scripts/validate-fixtures.ts"
+    "test:schema": "tsx scripts/validate-fixtures.ts",
+    "schemas:write": "tsx scripts/write-schemas.ts",
+    "test": "tsx scripts/write-schemas.ts --check && tsx --test test/*.test.ts && npm run -s test:schema"
   },
   "exports": {
     ".": "./src/index.ts",

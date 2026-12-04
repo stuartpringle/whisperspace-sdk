@@ -98,3 +98,12 @@ Active
 - Build/publish commands and deployment steps.
 - Local dev setup and dependencies.
 - Known integration pitfalls or gotchas.
+
+## NPC / Bestiary Records
+NPC stat blocks follow the rules chapter *Enemy NPCs, Villains, and Monsters*: they use 13 broad Competencies (unlisted = +0) instead of attributes/skills, and Tier sets wounds, Stress Limit, Competency distribution and natural attack/Protection guidance.
+
+- Type: `NpcRecordV1` (`src/npc.ts`), rules tables `NPC_TIER_RULES`, `NPC_SKILL_COMPETENCY`, natural attack generator helpers
+- JSON Schema (TS): `NpcRecordV1Schema`; file copy `schema/npc-record.v1.json` (generated: `npm run schemas:write`; the character API reads it from disk)
+- Validator: `validateNpcRecordV1` returns `errors` (block saving) and `warnings` (departures from tier guidelines; the rules allow GMs to adjust, so these never block)
+- Weapons/armour are either `gear` (by `gearId`; stats come from the published rules and stay lootable) or `natural` (stats stored on the record)
+- `npm test` also compares the tables against rules-api's published chapter, so rules edits that change NPC numbers fail loudly here

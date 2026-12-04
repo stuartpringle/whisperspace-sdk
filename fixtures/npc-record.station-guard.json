@@ -1,0 +1,18 @@
+{
+  "id": "example-station-security-guard",
+  "version": 1,
+  "name": "Station Security Guard",
+  "tier": 1,
+  "type": "human",
+  "faction": "Station Security",
+  "competencies": { "ranged": 2, "reflex": 1 },
+  "attacks": [{ "source": "gear", "gearId": "shotgun", "name": "Shotgun" }],
+  "armour": [{ "source": "gear", "gearId": "flak_jacket", "name": "Flak Jacket" }],
+  "specials": [{ "name": "Opening Strike", "effect": "+1 Bonus Die to first attack during combat" }],
+  "tactics": {
+    "name": "Defensive",
+    "text": "Holds position behind cover, calling for backup and firing on enemies who approach."
+  },
+  "createdAt": "2026-12-04T00:00:00.000Z",
+  "updatedAt": "2026-12-04T00:00:00.000Z"
+}

@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Whisperspace NPC Record V1",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "name",
+    "tier",
+    "type",
+    "competencies",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "number",
+      "enum": [
+        1
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "tier": {
+      "type": "number",
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "human",
+        "robot",
+        "fauna",
+        "flora",
+        "nanite"
+      ]
+    },
+    "whisperTouched": {
+      "type": "boolean"
+    },
+    "faction": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "movement": {
+      "type": "number"
+    },
+    "wounds": {
+      "type": "object",
+      "required": [
+        "light",
+        "moderate",
+        "heavy"
+      ],
+      "properties": {
+        "light": {
+          "type": "number"
+        },
+        "moderate": {
+          "type": "number"
+        },
+        "heavy": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "stressLimit": {
+      "type": "number"
+    },
+    "competencies": {
+      "type": "object",
+      "properties": {
+        "physical": {
+          "type": "number"
+        },
+        "reflex": {
+          "type": "number"
+        },
+        "social": {
+          "type": "number"
+        },
+        "toughness": {
+          "type": "number"
+        },
+        "willpower": {
+          "type": "number"
+        },
+        "mental": {
+          "type": "number"
+        },
+        "cybernetics": {
+          "type": "number"
+        },
+        "melee": {
+          "type": "number"
+        },
+        "ranged": {
+          "type": "number"
+        },
+        "military": {
+          "type": "number"
+        },
+        "technical": {
+          "type": "number"
+        },
+        "piloting": {
+          "type": "number"
+        },
+        "gunnery": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "attacks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "name"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "natural"
+            ]
+          },
+          "gearId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "useDC": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "range": {
+            "type": "string"
+          },
+          "damageType": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "armour": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "name"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "gear",
+              "natural"
+            ]
+          },
+          "gearId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protection": {
+            "type": "number"
+          },
+          "durability": {
+            "type": "number"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "specials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "effect"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tactics": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "images": {
+      "type": "object",
+      "properties": {
+        "portrait": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}
