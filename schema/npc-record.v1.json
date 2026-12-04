@@ -228,6 +228,18 @@
           },
           "effect": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "special",
+              "unsettling",
+              "lesser",
+              "greater"
+            ]
+          },
+          "cost": {
+            "type": "number"
           }
         },
         "additionalProperties": false

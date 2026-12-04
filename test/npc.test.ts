@@ -14,6 +14,7 @@ import {
   listNpcCompetencies,
   npcModifierForSkill,
   npcNaturalAttackOptionForRoll,
+  npcSpecialSlotsUsed,
   resolveNpcStats,
   type NpcRecordV1,
   type NpcTier,
@@ -76,7 +77,7 @@ test("guideline departures warn but do not block", async () => {
     "Tier 2 usually has Competencies +3, +2, +2; this NPC has +3, +2, +1",
     "Claw: damage 5 is outside the Tier 2 guideline of 2–3",
     "Chitin: Protection 3 is outside the Tier 2 guideline of 1–2",
-    "4 Specials; the rules suggest one for ordinary enemies and at most three",
+    "4 Special slots used; the rules suggest one for ordinary enemies and at most three",
     "Combat NPCs should have Tactics (one sentence on how it behaves)",
   ]);
 });
@@ -93,6 +94,42 @@ test("a non-combat NPC needs neither attacks nor tactics", () => {
     updatedAt: "2026-12-04T00:00:00.000Z",
   });
   assert.deepEqual(result, { ok: true, errors: [], warnings: [] });
+});
+
+test("Whisper-Touched manifestations: slot costs follow the rules' example", async () => {
+  const base = { ...(await guard()), whisperTouched: true };
+  // "an NPC normally possessing two Specials could have one free Lesser Manifestation and ...
+  //  one Greater Manifestation and one normal Special, or 2 points in a Greater Manifestation with a cost of X"
+  const mixed: NpcRecordV1["specials"] = [
+    { kind: "unsettling", name: "Unblinking", effect: "Never blinks." },
+    { kind: "lesser", name: "Whispers in Your Head", effect: "..." },
+    { kind: "greater", name: "Folded Distance", effect: "..." },
+    { name: "Opening Strike", effect: "..." },
+  ];
+  assert.equal(npcSpecialSlotsUsed(mixed), 2);
+  assert.equal(npcSpecialSlotsUsed([{ kind: "greater", name: "Visions of the Void", effect: "...", cost: 2 }]), 2);
+  assert.deepEqual(validateNpcRecordV1({ ...base, specials: mixed }).errors, []);
+
+  const notTouched = validateNpcRecordV1({ ...base, whisperTouched: false, specials: mixed });
+  assert.deepEqual(notTouched.errors, [
+    "specials[0] (unsettling manifestation) needs whisperTouched: true",
+    "specials[1] (lesser manifestation) needs whisperTouched: true",
+    "specials[2] (greater manifestation) needs whisperTouched: true",
+  ]);
+  const badCost = validateNpcRecordV1({ ...base, specials: [{ kind: "lesser", name: "x", effect: "y", cost: 2 }] });
+  assert.equal(badCost.ok, false);
+
+  const greedy = validateNpcRecordV1({
+    ...base,
+    specials: [
+      { kind: "lesser", name: "a", effect: "." },
+      { kind: "lesser", name: "b", effect: "." },
+      { kind: "greater", name: "c", effect: ".", cost: 3 },
+      { name: "d", effect: "." },
+    ],
+  });
+  assert.ok(greedy.warnings.includes("4 Special slots used; the rules suggest one for ordinary enemies and at most three"));
+  assert.ok(greedy.warnings.includes("2 Lesser Manifestations; a Whisper-Touched NPC gets one for free"));
 });
 
 // ---- helpers ----------------------------------------------------------------

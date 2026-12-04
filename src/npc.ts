@@ -227,7 +227,26 @@ export type NpcArmour = {
   notes?: string;
 };
 
-export type NpcSpecial = { name: string; effect: string };
+/**
+ * Specials and Whisper-Touched manifestations share one list:
+ * - "special" (default): a normal Special, uses one Special slot
+ * - "unsettling": narrative only, no slot cost
+ * - "lesser": one is free on a Whisper-Touched NPC, no slot cost
+ * - "greater": uses one Special slot, or `cost` (X) slots for "(X)" manifestations
+ */
+export const NPC_SPECIAL_KINDS = ["special", "unsettling", "lesser", "greater"] as const;
+export type NpcSpecialKind = (typeof NPC_SPECIAL_KINDS)[number];
+export type NpcSpecial = { name: string; effect: string; kind?: NpcSpecialKind; cost?: number };
+
+/** Special slots used: normal Specials plus Greater Manifestations (X-cost ones use X). */
+export function npcSpecialSlotsUsed(specials: readonly NpcSpecial[] | undefined): number {
+  return (specials ?? []).reduce((total, s) => {
+    const kind = s.kind ?? "special";
+    if (kind === "special") return total + 1;
+    if (kind === "greater") return total + (s.cost ?? 1);
+    return total;
+  }, 0);
+}
 export type NpcTactics = { name?: string; text: string };
 export type NpcImages = { portrait?: string; token?: string };
 

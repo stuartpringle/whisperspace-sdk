@@ -1,11 +1,13 @@
 import {
   NPC_COMPETENCY_IDS,
   NPC_COMPETENCY_LABELS,
+  NPC_SPECIAL_KINDS,
   NPC_TIER_RULES,
   NPC_TIERS,
   NPC_TYPES,
   isNpcTier,
   npcExpectedCompetencyRatings,
+  npcSpecialSlotsUsed,
   type NpcRecordV1,
 } from "./npc";
 
@@ -90,7 +92,12 @@ export const NpcRecordV1Schema = {
       items: {
         type: "object",
         required: ["name", "effect"],
-        properties: { name: { type: "string" }, effect: { type: "string" } },
+        properties: {
+          name: { type: "string" },
+          effect: { type: "string" },
+          kind: { type: "string", enum: [...NPC_SPECIAL_KINDS] },
+          cost: { type: "number" },
+        },
         additionalProperties: false,
       },
     },
@@ -224,6 +231,15 @@ export function validateNpcRecordV1(record: unknown): NpcValidationResult {
       errors.push(`attacks[${i}] natural attacks need useDC and damage`);
     }
   }
+  for (const [i, special] of (Array.isArray(npc.specials) ? npc.specials : []).entries()) {
+    const kind = special?.kind ?? "special";
+    if (kind !== "special" && npc.whisperTouched !== true) {
+      errors.push(`specials[${i}] (${kind} manifestation) needs whisperTouched: true`);
+    }
+    if (special?.cost != null && (kind !== "greater" || !Number.isInteger(special.cost) || special.cost < 1)) {
+      errors.push(`specials[${i}].cost is only for Greater Manifestations and must be a whole number of at least 1`);
+    }
+  }
   for (const [i, armour] of (Array.isArray(npc.armour) ? npc.armour : []).entries()) {
     if (armour?.source === "gear" && !armour.gearId) errors.push(`armour[${i}].gearId is required for gear armour`);
     if (armour?.source === "natural" && armour.protection == null) {
@@ -266,8 +282,10 @@ export function validateNpcRecordV1(record: unknown): NpcValidationResult {
     }
   }
 
-  const specials = npc.specials?.length ?? 0;
-  if (specials > 3) warnings.push(`${specials} Specials; the rules suggest one for ordinary enemies and at most three`);
+  const slots = npcSpecialSlotsUsed(npc.specials);
+  if (slots > 3) warnings.push(`${slots} Special slots used; the rules suggest one for ordinary enemies and at most three`);
+  const lesser = (npc.specials ?? []).filter((s) => s.kind === "lesser").length;
+  if (lesser > 1) warnings.push(`${lesser} Lesser Manifestations; a Whisper-Touched NPC gets one for free`);
   if ((npc.attacks?.length ?? 0) > 0 && !npc.tactics) {
     warnings.push("Combat NPCs should have Tactics (one sentence on how it behaves)");
   }
