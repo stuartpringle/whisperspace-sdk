@@ -187,3 +187,18 @@ test("reply schema is strict (every property required) and the prompt covers the
   assert.equal(sanitizeNpcGenerateInput({ naming: "bogus" }).naming, "auto");
   if (existsSync(chapter)) assert.ok(tables.specials.length > 0 && prompt.includes(tables.specials[0].name));
 });
+
+test("regenerating one NPC keeps its family and is built straight away", () => {
+  const input = sanitizeNpcGenerateInput({
+    tiers: [3],
+    description: "dock gang",
+    replacing: { name: "Old Boss", family: "abc-123", others: ["Gang Runner"] },
+  });
+  assert.equal(input.allowQuestions, false);
+  assert.deepEqual(input.replacing, { name: "Old Boss", family: "abc-123", others: ["Gang Runner"] });
+  assert.equal(sanitizeNpcGenerateInput({ replacing: { name: "X", family: "bad family!" } }).replacing?.family, undefined);
+  const tables = { specials: [], tactics: [], unsettling: [], lesser: [], greater: [] };
+  const prompt = buildNpcGeneratePrompt(input, { tables, gear });
+  assert.match(prompt, /this replaces "Old Boss"/);
+  assert.match(prompt, /Gang Runner/);
+});

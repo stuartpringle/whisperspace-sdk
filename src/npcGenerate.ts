@@ -68,6 +68,17 @@ export type NpcGenerateInput = {
   source?: NpcGenerateSource;
   /** Answers to the model's earlier questions; blank answers mean "use your assumption". */
   answers?: NpcGenerateAnswer[];
+  /** Regenerating one NPC: a new take that replaces it, kept in its family. */
+  replacing?: NpcGenerateReplacing;
+};
+
+export type NpcGenerateReplacing = {
+  /** The NPC being replaced. */
+  name: string;
+  /** Family id (without the "family:" prefix) the new NPC joins. */
+  family?: string;
+  /** Names of the rest of the family, to stay on theme. */
+  others?: string[];
 };
 
 /** Trims and bounds a request (the API stores this as the job input). */
@@ -93,6 +104,16 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
         return { id: text(x.id, 40), question: text(x.question, 300), answer: text(x.answer, 500) };
       })
     : [];
+  const rep = (r.replacing && typeof r.replacing === "object" ? r.replacing : null) as Record<string, unknown> | null;
+  const repName = rep ? text(rep.name, 120) : "";
+  const repFamily = rep && typeof rep.family === "string" && /^[A-Za-z0-9-]{1,64}$/.test(rep.family) ? rep.family : undefined;
+  const replacing: NpcGenerateReplacing | undefined = repName
+    ? {
+        name: repName,
+        family: repFamily,
+        others: Array.isArray(rep!.others) ? rep!.others.slice(0, 5).map((n) => text(n, 120)).filter(Boolean) : undefined,
+      }
+    : undefined;
   return {
     type,
     tiers,
@@ -105,6 +126,8 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     name: text(r.name, 120) || undefined,
     source: Object.values(source).some(Boolean) ? source : undefined,
     answers: answers.length ? answers : undefined,
+    // A replacement is built straight away.
+    ...(replacing ? { replacing, allowQuestions: false } : {}),
   };
 }
 
@@ -304,6 +327,13 @@ export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerate
         [s.description && `Description: ${s.description}`, s.whereMet && `Where met: ${s.whereMet}`, s.session && `Session: ${s.session}`, s.campaign && `Campaign: ${s.campaign}`]
           .filter(Boolean)
           .join("\n")
+    );
+  }
+  if (input.replacing) {
+    const others = input.replacing.others?.length ? ` The rest of the group: ${input.replacing.others.join(", ")}; keep it consistent with them.` : "";
+    userText.push(
+      `Regenerating: this replaces "${input.replacing.name}". Make a clearly different take on the same request ` +
+        `(a different ${input.naming === "generic" ? "role" : "name"}, look, specials and tactics).${others}`
     );
   }
   if (input.answers?.length) {
@@ -585,7 +615,11 @@ export function normalizeNpcGenerateReply(reply: unknown, input: NpcGenerateInpu
     picked = picked.slice(0, 1);
     tiers = [tierOf(picked[0])];
   }
-  const family = picked.length > 1 ? `${NPC_FAMILY_TAG_PREFIX}${opts.familyId ?? newId()}` : null;
+  const family = input.replacing?.family
+    ? `${NPC_FAMILY_TAG_PREFIX}${input.replacing.family}`
+    : picked.length > 1
+      ? `${NPC_FAMILY_TAG_PREFIX}${opts.familyId ?? newId()}`
+      : null;
   const extraNote = sourceNote(input.source);
 
   const npcs = picked.map((d, i): NormalizedNpc => {
