@@ -138,11 +138,14 @@ export type CharacterUpsertOptions = {
 export type CharacterSaveOptions = CharacterUpsertOptions & {
   create?: boolean;
   fallbackToCreate?: boolean;
+  /** Overwrite even if the server copy changed since `ifUnmodifiedSince` (sends `?force=1`, no lock header). */
+  force?: boolean;
 };
 
 export type CharacterSaveResult<TRecord = CharacterRecordV1> =
   | { ok: true; record: TRecord; created: boolean }
-  | { ok: false; error: "conflict"; conflict?: TRecord };
+  /** `error` is the API's code (e.g. "conflict", "csrf_mismatch", "validation_failed", "unauthenticated"). */
+  | { ok: false; error: string; status: number; details?: unknown; conflict?: TRecord };
 
 export type ObrInstanceUpsertOptions = {
   writeKey?: string;
@@ -612,33 +615,26 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     ) => {
       const isCreate = options?.create === true;
       const createPath = withVisibility("characters", options?.visibility);
-      const updatePath = withVisibility(
-        `characters/${encodeURIComponent(id)}`,
-        options?.visibility
-      );
+      const updateBase = withVisibility(`characters/${encodeURIComponent(id)}`, options?.visibility);
+      const updatePath = options?.force ? `${updateBase}${updateBase.includes("?") ? "&" : "?"}force=1` : updateBase;
       const createHeaders = options?.csrfToken
         ? { "X-CSRF-Token": options.csrfToken }
         : undefined;
       const updateHeaders: Record<string, string> = {};
       if (options?.csrfToken) updateHeaders["X-CSRF-Token"] = options.csrfToken;
-      if (options?.ifUnmodifiedSince) {
+      if (options?.ifUnmodifiedSince && !options.force) {
         updateHeaders["If-Unmodified-Since"] = options.ifUnmodifiedSince;
       }
 
-      let result = await requestJsonAllowError<{ current?: CharacterRecordV1 }>(
+      let result = await requestJsonAllowError<{ error?: string; details?: unknown; current?: CharacterRecordV1 }>(
         isCreate ? "POST" : "PUT",
         buildUrl(characterApiBase, isCreate ? createPath : updatePath),
         record,
         isCreate || Object.keys(updateHeaders).length === 0 ? createHeaders : updateHeaders
       );
 
-      if (result.status === 409) {
-        const payload = result.payload as { current?: CharacterRecordV1 };
-        return { ok: false, error: "conflict", conflict: payload.current };
-      }
-
       if (result.status === 404 && !isCreate && options?.fallbackToCreate) {
-        result = await requestJsonAllowError<{ current?: CharacterRecordV1 }>(
+        result = await requestJsonAllowError<{ error?: string; details?: unknown; current?: CharacterRecordV1 }>(
           "POST",
           buildUrl(characterApiBase, createPath),
           record,
@@ -647,7 +643,16 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       }
 
       if (!result.ok) {
-        throw new Error("Failed to save character");
+        const payload = result.payload as { error?: string; details?: { current?: CharacterRecordV1 }; current?: CharacterRecordV1 };
+        const error = typeof payload.error === "string" ? payload.error : result.status === 409 ? "conflict" : "save_failed";
+        return {
+          ok: false,
+          error,
+          status: result.status,
+          details: payload.details,
+          // The API sends the server copy in details.current; older builds sent it at the top level.
+          conflict: result.status === 409 ? payload.details?.current ?? payload.current : undefined,
+        };
       }
 
       return {
