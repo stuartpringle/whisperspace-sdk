@@ -221,6 +221,8 @@ export type ObrNpcTokenData = {
   /** Wounds marked so far, per severity. */
   woundsTaken: NpcWounds;
   stress: number;
+  /** Conditions on this token, as labels the sheet parses ("Bleeding (2)", "Immobile"). */
+  conditions?: string[];
   /** This token's own gear (ammo, durability, items given away); built from the record on first use. */
   loadout?: ObrNpcLoadout;
 };
