@@ -1,5 +1,6 @@
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
+import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
 import {
   CALC_API_BASE,
   CHARACTER_API_BASE,
@@ -66,6 +67,8 @@ export type NpcSummary = NpcMeta & {
   whisperTouched: boolean;
   faction: string | null;
   images: { portrait?: string; token?: string };
+  /** The record's tags (e.g. "ai-draft", "family:<id>"); absent from older APIs. */
+  tags?: string[];
   updatedAt: string;
 };
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
@@ -82,6 +85,22 @@ export type NpcImageJob = {
   attempts: number;
   /** Last error; also set on a queued job that is waiting out a plan limit. */
   error: string | null;
+  notBefore: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+};
+/** An AI stat-block request (admin only): its input, and the questions or saved drafts. */
+export type NpcGenerateJob = {
+  id: string;
+  status: NpcImageJobStatus;
+  attempts: number;
+  error: string | null;
+  input: NpcGenerateInput;
+  result:
+    | { kind: "questions"; questions: NpcGenerateQuestion[] }
+    | { kind: "npcs"; npcs: Array<{ id: string; name: string; tier: NpcTier; type: NpcType; notes: string[] }>; notes: string[] }
+    | null;
   notBefore: string;
   createdAt: string;
   updatedAt: string;
@@ -278,6 +297,10 @@ export type PlatformClient = {
   generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
   /** Admin: the latest generation job per image kind, and which faction notes the saved NPC gets. */
   getNpcImageJobs: (id: string) => Promise<NpcResult<{ jobs: Partial<Record<NpcImageKind, NpcImageJob>>; factionLook: string | null }>>;
+  /** Admin: queue an AI stat-block request (drafts are saved private to you). */
+  generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
+  /** A stat-block request you made: status, then the questions or the saved drafts. */
+  getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** Admin: the house art style, setting primer and faction notes put in front of every generated image. */
   getNpcImageStyle: () => Promise<NpcResult<NpcImageStyle>>;
   /** Admin: change any of them. */
@@ -767,6 +790,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     generateNpcImage: (id, kind, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, `/images/${kind}/generate`), { json: { prompt }, csrfToken }),
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
+    generateNpcs: (input, csrfToken) => npcRequest("POST", "npcs/generate", { json: { input }, csrfToken }),
+    getNpcGenerateJob: (id) => npcRequest("GET", `npc-generate-jobs/${encodeURIComponent(id)}`),
     getNpcImageStyle: () => npcRequest("GET", "npc-image-style"),
     setNpcImageStyle: (update, csrfToken) => npcRequest("PUT", "npc-image-style", { json: update, csrfToken }),
   };
