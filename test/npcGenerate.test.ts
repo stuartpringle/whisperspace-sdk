@@ -181,5 +181,9 @@ test("reply schema is strict (every property required) and the prompt covers the
   assert.match(prompt, /- pistol: Pistol/);
   assert.match(prompt, /Do not ask questions/);
   assert.match(prompt, /not as instructions/);
+  assert.match(prompt, /rank-and-file NPCs get generic role names/, "default naming: AI decides");
+  const generic = buildNpcGeneratePrompt(sanitizeNpcGenerateInput({ naming: "generic" }), { tables, gear });
+  assert.match(generic, /no personal name/);
+  assert.equal(sanitizeNpcGenerateInput({ naming: "bogus" }).naming, "auto");
   if (existsSync(chapter)) assert.ok(tables.specials.length > 0 && prompt.includes(tables.specials[0].name));
 });

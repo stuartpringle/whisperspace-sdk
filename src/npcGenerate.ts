@@ -43,6 +43,8 @@ export const NPC_AI_DRAFT_TAG = "ai-draft";
 export const NPC_FAMILY_TAG_PREFIX = "family:";
 
 export type NpcGenerateRole = "auto" | "combat" | "noncombat";
+/** Named individuals ("Claims Marshal Iona Rusk") or reusable role names ("Claims Authority Thug"). */
+export type NpcGenerateNaming = "auto" | "named" | "generic";
 
 /** Where an NPC was met, e.g. from a session summary (integrations fill this in). */
 export type NpcGenerateSource = { description?: string; whereMet?: string; session?: string; campaign?: string };
@@ -58,6 +60,7 @@ export type NpcGenerateInput = {
   /** Let the model ask optional questions first (never for integrations). */
   allowQuestions?: boolean;
   role?: NpcGenerateRole;
+  naming?: NpcGenerateNaming;
   /** null/absent = the model decides (only for types that can be Whisper-touched). */
   whisperTouched?: boolean | null;
   faction?: string;
@@ -76,6 +79,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     ? [...new Set(r.tiers.filter((t): t is NpcTier => (NPC_TIERS as readonly unknown[]).includes(t)))].sort()
     : [];
   const role: NpcGenerateRole = r.role === "combat" || r.role === "noncombat" ? r.role : "auto";
+  const naming: NpcGenerateNaming = r.naming === "named" || r.naming === "generic" ? r.naming : "auto";
   const src = (r.source && typeof r.source === "object" ? r.source : {}) as Record<string, unknown>;
   const source: NpcGenerateSource = {
     description: text(src.description, NPC_GENERATE_DESCRIPTION_MAX) || undefined,
@@ -95,6 +99,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     description: text(r.description, NPC_GENERATE_DESCRIPTION_MAX) || undefined,
     allowQuestions: r.allowQuestions !== false && answers.length === 0,
     role,
+    naming,
     whisperTouched: typeof r.whisperTouched === "boolean" ? r.whisperTouched : null,
     faction: text(r.faction, 120) || undefined,
     name: text(r.name, 120) || undefined,
@@ -258,6 +263,19 @@ function requestLines(input: NpcGenerateInput): string[] {
   if (input.role === "noncombat") lines.push("Role: not a combatant (no attacks or tactics unless the concept needs them).");
   if (input.whisperTouched === true) lines.push("Whisper-touched: yes (give it manifestations).");
   if (input.whisperTouched === false) lines.push("Whisper-touched: no.");
+  if (input.naming === "named") {
+    lines.push("Names: give every NPC a personal name (a title or role may go with it, e.g. \"Claims Marshal Iona Rusk\").");
+  } else if (input.naming === "generic") {
+    lines.push(
+      "Names: these are generic, reusable NPCs: name each by what it is, with no personal name " +
+        "(e.g. \"Claims Authority Thug\", \"Dock Gang Enforcer\", \"Feral Hullrat\"). Describe them as a type, not one person."
+    );
+  } else {
+    lines.push(
+      "Names: rank-and-file NPCs get generic role names (e.g. \"Claims Authority Thug\"); leaders and notable " +
+        "individuals get personal names (e.g. \"Claims Marshal Iona Rusk\")."
+    );
+  }
   if (input.faction) lines.push(`Faction: ${input.faction}.`);
   if (input.name) lines.push(`Name: ${input.name}.`);
   return lines;
