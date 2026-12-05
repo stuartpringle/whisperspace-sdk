@@ -14,3 +14,4 @@ export * from "./npcSchema";
 export * from "./npcRuleTables";
 export * from "./npcGear";
 export * from "./npcSpecialUse";
+export * from "./nanomancy";
