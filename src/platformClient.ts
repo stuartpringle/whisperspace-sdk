@@ -91,6 +91,15 @@ export type NpcImageJob = {
   finishedAt: string | null;
 };
 /** An AI stat-block request (admin only): its input, and the questions or saved drafts. */
+/** A connection another app (The Transcribinator) uses to reach your bestiary. */
+export type IntegrationToken = {
+  id: string;
+  name: string;
+  scopes: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
 export type NpcGenerateJob = {
   id: string;
   status: NpcImageJobStatus;
@@ -301,6 +310,12 @@ export type PlatformClient = {
   generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
+  /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
+  listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
+  /** Creates a connection; `token` is returned only this once. */
+  createIntegrationToken: (name: string, csrfToken?: string) => Promise<NpcResult<{ token: string; item: IntegrationToken }>>;
+  /** Revokes a connection at once. */
+  revokeIntegrationToken: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Admin: the house art style, setting primer and faction notes put in front of every generated image. */
   getNpcImageStyle: () => Promise<NpcResult<NpcImageStyle>>;
   /** Admin: change any of them. */
@@ -792,6 +807,9 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
     generateNpcs: (input, csrfToken) => npcRequest("POST", "npcs/generate", { json: { input }, csrfToken }),
     getNpcGenerateJob: (id) => npcRequest("GET", `npc-generate-jobs/${encodeURIComponent(id)}`),
+    listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
+    createIntegrationToken: (name, csrfToken) => npcRequest("POST", "integration-tokens", { json: { name }, csrfToken }),
+    revokeIntegrationToken: (id, csrfToken) => npcRequest("DELETE", `integration-tokens/${encodeURIComponent(id)}`, { csrfToken }),
     getNpcImageStyle: () => npcRequest("GET", "npc-image-style"),
     setNpcImageStyle: (update, csrfToken) => npcRequest("PUT", "npc-image-style", { json: update, csrfToken }),
   };
