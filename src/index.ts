@@ -16,3 +16,4 @@ export * from "./npcGear";
 export * from "./npcSpecialUse";
 export * from "./nanomancy";
 export * from "./empathy";
+export * from "./npcGenerate";
