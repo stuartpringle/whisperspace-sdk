@@ -296,8 +296,13 @@ export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerate
   }
 
   const ask = input.allowQuestions
-    ? `You may ask up to ${NPC_GENERATE_MAX_QUESTIONS} questions first, but only when the request leaves real gaps that ` +
-      `change the result; if it is clear enough, build straight away. To ask, return the questions and an empty "npcs" list. ` +
+    ? (input.description || input.source
+        ? `Decide whether to ask questions first (up to ${NPC_GENERATE_MAX_QUESTIONS}). Ask when the request is open-ended or ` +
+          `leaves choices that change the NPCs a lot (who they are, what they want, tone, how they fight, how they fit a ` +
+          `campaign); for example "the main villain group for my campaign" deserves questions. Build straight away when the ` +
+          `request is already specific. `
+        : `There is no description: the user wants a surprise, so build straight away without questions. `) +
+      `To ask, return the questions and an empty "npcs" list. ` +
       `Each question is optional for the user: give its kind (text, yesno, or choice with up to ${NPC_GENERATE_MAX_CHOICES} ` +
       `options) and the assumption you will make if it is left blank. Ids: q1, q2, ...`
     : `Do not ask questions: return an empty "questions" list and build the NPCs.`;
