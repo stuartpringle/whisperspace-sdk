@@ -148,6 +148,12 @@
           },
           "damageType": {
             "type": "string"
+          },
+          "gameplayEffects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -204,6 +210,12 @@
         },
         "special": {
           "type": "string"
+        },
+        "gameplayEffects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
@@ -261,6 +273,12 @@
           },
           "special": {
             "type": "string"
+          },
+          "gameplayEffects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -362,6 +380,12 @@
           },
           "maxSoftwareTier": {
             "type": "number"
+          },
+          "gameplayEffects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -380,6 +404,12 @@
           },
           "statusEffects": {
             "type": "string"
+          },
+          "gameplayEffects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false

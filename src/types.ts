@@ -9,6 +9,8 @@ export type Armor = {
   req?: string;
   cost?: number;
   special?: string;
+  /** Gameplay-effect tags (e.g. "cool_under_fire+1") read by the rules calc. */
+  gameplayEffects?: string[];
 };
 
 export type Weapon = {
@@ -25,12 +27,16 @@ export type Weapon = {
   req?: string;
   cost?: number;
   damageType?: string;
+  /** Gameplay-effect tags (e.g. "cool_under_fire+1") read by the rules calc. */
+  gameplayEffects?: string[];
 };
 
 export type Feat = {
   name?: string;
   description?: string;
   statusEffects?: string;
+  /** Gameplay-effect tags (e.g. "cool_under_fire+1") read by the rules calc. */
+  gameplayEffects?: string[];
 };
 
 export type InventoryItem =
@@ -44,6 +50,7 @@ export type InventoryItem =
       effect?: string;
       cost?: number;
       statusEffects?: string;
+      gameplayEffects?: string[];
     }
   | {
       id?: string;
@@ -58,6 +65,7 @@ export type InventoryItem =
       effect?: string;
       cost?: number;
       statusEffects?: string;
+      gameplayEffects?: string[];
     }
   | {
       id?: string;
@@ -71,6 +79,7 @@ export type InventoryItem =
       effect?: string;
       cost?: number;
       statusEffects?: string;
+      gameplayEffects?: string[];
     }
   | {
       id?: string;
@@ -83,6 +92,7 @@ export type InventoryItem =
       systemTierAccess?: number;
       maxSoftwareTier?: number;
       tier?: number;
+      gameplayEffects?: string[];
     };
 
 export type CharacterSheetV1 = {
