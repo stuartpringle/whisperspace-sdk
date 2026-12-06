@@ -202,3 +202,9 @@ test("regenerating one NPC keeps its family and is built straight away", () => {
   assert.match(prompt, /this replaces "Old Boss"/);
   assert.match(prompt, /Gang Runner/);
 });
+
+test("listId is kept when it looks like an id", () => {
+  assert.equal(sanitizeNpcGenerateInput({ listId: "0b8e3c1a-1f2d-4c3b-9a8e-123456789abc" }).listId, "0b8e3c1a-1f2d-4c3b-9a8e-123456789abc");
+  assert.equal(sanitizeNpcGenerateInput({ listId: "../../etc" }).listId, undefined);
+  assert.equal(sanitizeNpcGenerateInput({ listId: 7 }).listId, undefined);
+});

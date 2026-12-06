@@ -70,6 +70,8 @@ export type NpcGenerateInput = {
   answers?: NpcGenerateAnswer[];
   /** Regenerating one NPC: a new take that replaces it, kept in its family. */
   replacing?: NpcGenerateReplacing;
+  /** One of your NPC lists: the drafts are added to it when they're saved (the API checks it's yours). */
+  listId?: string;
 };
 
 export type NpcGenerateReplacing = {
@@ -114,6 +116,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
         others: Array.isArray(rep!.others) ? rep!.others.slice(0, 5).map((n) => text(n, 120)).filter(Boolean) : undefined,
       }
     : undefined;
+  const listId = typeof r.listId === "string" && /^[A-Za-z0-9-]{1,36}$/.test(r.listId) ? r.listId : undefined;
   return {
     type,
     tiers,
@@ -126,6 +129,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     name: text(r.name, 120) || undefined,
     source: Object.values(source).some(Boolean) ? source : undefined,
     answers: answers.length ? answers : undefined,
+    listId,
     // A replacement is built straight away.
     ...(replacing ? { replacing, allowQuestions: false } : {}),
   };

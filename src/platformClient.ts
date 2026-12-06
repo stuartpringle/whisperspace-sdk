@@ -91,6 +91,17 @@ export type NpcImageJob = {
   finishedAt: string | null;
 };
 /** An AI stat-block request (admin only): its input, and the questions or saved drafts. */
+/** One of your NPC lists (e.g. a campaign's NPCs). `contains` is set when listed for one NPC. */
+export type NpcList = {
+  id: string;
+  name: string;
+  description: string | null;
+  count: number;
+  contains?: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** A connection another app (The Transcribinator) uses to reach your bestiary. */
 export type IntegrationToken = {
   id: string;
@@ -293,7 +304,8 @@ export type PlatformClient = {
     capability: string,
     csrfToken?: string
   ) => Promise<ObrRoomBackupSaveResponse>;
-  listNpcs: (scope?: NpcListScope) => Promise<NpcResult<{ items: NpcSummary[] }>>;
+  /** With `options.list`, the NPCs in one of your lists (the scope is ignored). */
+  listNpcs: (scope?: NpcListScope, options?: { list?: string }) => Promise<NpcResult<{ items: NpcSummary[] }>>;
   getNpc: (id: string) => Promise<NpcResult<NpcEnvelope>>;
   createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   updateNpc: (id: string, record: NpcRecordV1, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
@@ -310,6 +322,15 @@ export type PlatformClient = {
   generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
+  /** Your NPC lists by name; with `npcId`, each says whether it holds that NPC. */
+  listNpcLists: (npcId?: string) => Promise<NpcResult<{ items: NpcList[] }>>;
+  createNpcList: (fields: { name: string; description?: string | null }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  updateNpcList: (id: string, fields: { name?: string; description?: string | null }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** Deletes the list only; its NPCs stay. */
+  deleteNpcList: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  /** Adds any NPC you can see (yours, official, community). */
+  addNpcToList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  removeNpcFromList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
   /** Creates a connection; `token` is returned only this once. */
@@ -787,7 +808,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
           ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         }
       ),
-    listNpcs: (scope = "default") => npcRequest("GET", `npcs?scope=${scope}`),
+    listNpcs: (scope = "default", options = {}) =>
+      npcRequest("GET", options.list ? `npcs?list=${encodeURIComponent(options.list)}` : `npcs?scope=${scope}`),
     getNpc: (id) => npcRequest("GET", npcPath(id)),
     createNpc: (record, options = {}) =>
       npcRequest("POST", npcWritePath("npcs", options.visibility), { json: record, csrfToken: options.csrfToken }),
@@ -807,6 +829,14 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
     generateNpcs: (input, csrfToken) => npcRequest("POST", "npcs/generate", { json: { input }, csrfToken }),
     getNpcGenerateJob: (id) => npcRequest("GET", `npc-generate-jobs/${encodeURIComponent(id)}`),
+    listNpcLists: (npcId) => npcRequest("GET", npcId ? `npc-lists?npc=${encodeURIComponent(npcId)}` : "npc-lists"),
+    createNpcList: (fields, csrfToken) => npcRequest("POST", "npc-lists", { json: fields, csrfToken }),
+    updateNpcList: (id, fields, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
+    deleteNpcList: (id, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}`, { csrfToken }),
+    addNpcToList: (listId, npcId, csrfToken) =>
+      npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
+    removeNpcFromList: (listId, npcId, csrfToken) =>
+      npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
     createIntegrationToken: (name, csrfToken) => npcRequest("POST", "integration-tokens", { json: { name }, csrfToken }),
     revokeIntegrationToken: (id, csrfToken) => npcRequest("DELETE", `integration-tokens/${encodeURIComponent(id)}`, { csrfToken }),
