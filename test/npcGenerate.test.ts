@@ -208,3 +208,8 @@ test("listId is kept when it looks like an id", () => {
   assert.equal(sanitizeNpcGenerateInput({ listId: "../../etc" }).listId, undefined);
   assert.equal(sanitizeNpcGenerateInput({ listId: 7 }).listId, undefined);
 });
+
+test("autoImages is kept only when true", () => {
+  assert.equal(sanitizeNpcGenerateInput({ autoImages: true }).autoImages, true);
+  assert.equal(sanitizeNpcGenerateInput({ autoImages: "yes" }).autoImages, undefined);
+});

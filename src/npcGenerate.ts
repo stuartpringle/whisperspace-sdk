@@ -72,6 +72,8 @@ export type NpcGenerateInput = {
   replacing?: NpcGenerateReplacing;
   /** One of your NPC lists: the drafts are added to it when they're saved (the API checks it's yours). */
   listId?: string;
+  /** Also draw each NPC's portrait, then a token from that portrait (AI image jobs). */
+  autoImages?: boolean;
 };
 
 export type NpcGenerateReplacing = {
@@ -130,6 +132,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     source: Object.values(source).some(Boolean) ? source : undefined,
     answers: answers.length ? answers : undefined,
     listId,
+    autoImages: r.autoImages === true || undefined,
     // A replacement is built straight away.
     ...(replacing ? { replacing, allowQuestions: false } : {}),
   };
