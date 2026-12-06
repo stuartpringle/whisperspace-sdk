@@ -316,6 +316,12 @@ export type PlatformClient = {
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   /** Admin: queue an AI-generated image; `prompt` is the subject (see buildNpcImagePrompt). */
   generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
+  /**
+   * Admin: queue the pictures an NPC is missing, drawn to match what it has (none: a portrait,
+   * then a token from it; portrait only: a token from it; token only: a portrait from it).
+   * `409 nothing_missing` when it has both. `prompt` is the subject (buildNpcImagePrompt).
+   */
+  generateMissingNpcImages: (id: string, prompt: string, csrfToken?: string) => Promise<NpcResult<{ jobs: NpcImageJob[] }>>;
   /** Admin: the latest generation job per image kind, and which faction notes the saved NPC gets. */
   getNpcImageJobs: (id: string) => Promise<NpcResult<{ jobs: Partial<Record<NpcImageKind, NpcImageJob>>; factionLook: string | null }>>;
   /** Admin: queue an AI stat-block request (drafts are saved private to you). */
@@ -331,6 +337,12 @@ export type PlatformClient = {
   /** Adds any NPC you can see (yours, official, community). */
   addNpcToList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   removeNpcFromList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** Adds and removes many NPCs at once (up to 500 ids each); NPCs you can't see are skipped. */
+  changeNpcListMembers: (
+    listId: string,
+    change: { add?: string[]; remove?: string[] },
+    csrfToken?: string
+  ) => Promise<NpcResult<{ list: NpcList; added: number; removed: number; skipped: string[] }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
   /** Creates a connection; `token` is returned only this once. */
@@ -837,6 +849,10 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
     removeNpcFromList: (listId, npcId, csrfToken) =>
       npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
+    changeNpcListMembers: (listId, change, csrfToken) =>
+      npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/npcs`, { json: change, csrfToken }),
+    generateMissingNpcImages: (id, prompt, csrfToken) =>
+      npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
     createIntegrationToken: (name, csrfToken) => npcRequest("POST", "integration-tokens", { json: { name }, csrfToken }),
     revokeIntegrationToken: (id, csrfToken) => npcRequest("DELETE", `integration-tokens/${encodeURIComponent(id)}`, { csrfToken }),
