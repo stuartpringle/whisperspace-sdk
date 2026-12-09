@@ -12,6 +12,7 @@
     ".": "./src/index.ts",
     "./platform-client": "./src/platformClient.ts"
   },
+  "sideEffects": false,
   "devDependencies": {
     "tsx": "^4.19.2"
   }
