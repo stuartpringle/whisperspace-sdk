@@ -74,6 +74,8 @@ export type NpcSummary = NpcMeta & {
   images: { portrait?: string; token?: string };
   /** The record's tags (e.g. "ai-draft", "family:<id>"); absent from older APIs. */
   tags?: string[];
+  /** How many others copied it or put it in a list. */
+  uses?: number;
   updatedAt: string;
 };
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
@@ -102,10 +104,12 @@ export type NpcList = {
   name: string;
   description: string | null;
   count: number;
+  /** Homebrew gear and feats in it (that you can see). */
+  homebrewCount?: number;
   contains?: boolean;
   /** private, or public (anyone can read it and follow it; only its public/official NPCs show). */
   visibility?: NpcListVisibility;
-  /** Your private NPCs in it, which others can't see. */
+  /** Your private NPCs and homebrew in it, which others can't see. */
   hiddenCount?: number;
   followers?: number;
   /** Hidden from the community by a moderator: it can't be made public again until restored. */
@@ -123,6 +127,8 @@ export type CommunityNpcList = {
   author: string | null;
   owned: boolean;
   count: number;
+  /** Its public and official homebrew gear and feats. */
+  homebrewCount?: number;
   followers: number;
   following: boolean;
   publishedAt: string | null;
@@ -154,6 +160,10 @@ export type HomebrewItem = {
   editable: boolean;
   /** The entry this was copied from. */
   sourceId: string | null;
+  /** How many others copied it or put it in a list. */
+  uses?: number;
+  /** scope "lists": your own and followed lists that hold it. */
+  lists?: Array<{ id: string; name: string }>;
   /** Hidden from the community by a moderator (private until an admin restores it). */
   hidden?: boolean;
   createdAt: string;
@@ -423,8 +433,8 @@ export type PlatformClient = {
   generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
-  /** Your NPC lists by name (with `npcId`, each says whether it holds that NPC), and the public lists you follow. */
-  listNpcLists: (npcId?: string) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
+  /** Your lists by name (given an NPC id, or { homebrew: id }, each says whether it holds it), and the public lists you follow. */
+  listNpcLists: (contains?: string | { homebrew: string }) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
   /** Public lists need a display name (`409 display_name_required`). */
   createNpcList: (fields: { name: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   updateNpcList: (id: string, fields: { name?: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
@@ -433,6 +443,9 @@ export type PlatformClient = {
   /** Adds any NPC you can see (yours, official, community). */
   addNpcToList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   removeNpcFromList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** Lists hold homebrew gear and feats too: any entry you can see. */
+  addHomebrewToList: (listId: string, homebrewId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  removeHomebrewFromList: (listId: string, homebrewId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Adds and removes many NPCs at once (up to 500 ids each); NPCs you can't see are skipped. */
   changeNpcListMembers: (
     listId: string,
@@ -448,10 +461,11 @@ export type PlatformClient = {
   followList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /**
-   * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's) or "official".
+   * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's), "official",
+   * or "lists" (in your own and followed lists; items carry `lists`). `list`: one list's entries.
    * Sharing (visibility "public") needs a display name: error display_name_required.
    */
-  listHomebrew: (options?: { scope?: "default" | "mine" | "public" | "official"; kind?: HomebrewKind; q?: string; sort?: "name" | "new"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: HomebrewItem[] }>>;
+  listHomebrew: (options?: { scope?: "default" | "mine" | "public" | "official" | "lists"; list?: string; kind?: HomebrewKind; q?: string; sort?: "name" | "new" | "popular"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: HomebrewItem[] }>>;
   getHomebrew: (id: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   createHomebrew: (input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   updateHomebrew: (id: string, input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
@@ -962,7 +976,15 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
     generateNpcs: (input, csrfToken) => npcRequest("POST", "npcs/generate", { json: { input }, csrfToken }),
     getNpcGenerateJob: (id) => npcRequest("GET", `npc-generate-jobs/${encodeURIComponent(id)}`),
-    listNpcLists: (npcId) => npcRequest("GET", npcId ? `npc-lists?npc=${encodeURIComponent(npcId)}` : "npc-lists"),
+    listNpcLists: (contains) =>
+      npcRequest(
+        "GET",
+        typeof contains === "string"
+          ? `npc-lists?npc=${encodeURIComponent(contains)}`
+          : contains
+            ? `npc-lists?homebrew=${encodeURIComponent(contains.homebrew)}`
+            : "npc-lists"
+      ),
     createNpcList: (fields, csrfToken) => npcRequest("POST", "npc-lists", { json: fields, csrfToken }),
     updateNpcList: (id, fields, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
     deleteNpcList: (id, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}`, { csrfToken }),
@@ -970,6 +992,10 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
     removeNpcFromList: (listId, npcId, csrfToken) =>
       npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
+    addHomebrewToList: (listId, homebrewId, csrfToken) =>
+      npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/homebrew/${encodeURIComponent(homebrewId)}`, { csrfToken }),
+    removeHomebrewFromList: (listId, homebrewId, csrfToken) =>
+      npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/homebrew/${encodeURIComponent(homebrewId)}`, { csrfToken }),
     changeNpcListMembers: (listId, change, csrfToken) =>
       npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/npcs`, { json: change, csrfToken }),
     setDisplayName: (displayName, csrfToken) => npcRequest("PUT", "account/display-name", { json: { displayName }, csrfToken }),
@@ -987,7 +1013,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     unfollowList: (id, csrfToken) => npcRequest("DELETE", `community/lists/${encodeURIComponent(id)}/follow`, { csrfToken }),
     listHomebrew: (options = {}) => {
       const query = new URLSearchParams();
-      for (const key of ["scope", "kind", "q", "sort", "limit", "offset"] as const) {
+      for (const key of ["scope", "list", "kind", "q", "sort", "limit", "offset"] as const) {
         const value = options[key];
         if (value != null && value !== "") query.set(key, String(value));
       }
