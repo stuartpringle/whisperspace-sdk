@@ -125,6 +125,38 @@ export type CommunityNpcList = {
   updatedAt: string;
 };
 
+/** Kinds of homebrew gear; each entry has the shape of the rules API's data for that kind. */
+export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software";
+
+/** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
+export type HomebrewEntry = {
+  name: string;
+  [field: string]: string | number | string[] | undefined;
+};
+
+export type HomebrewVisibility = "private" | "public" | "official";
+
+export type HomebrewItem = {
+  id: string;
+  kind: HomebrewKind;
+  name: string;
+  entry: HomebrewEntry;
+  /** The maker's notes (design intent, where it comes from). */
+  description: string | null;
+  visibility: HomebrewVisibility;
+  /** Display name of whoever shared it (public entries only). */
+  author: string | null;
+  owned: boolean;
+  editable: boolean;
+  /** The entry this was copied from. */
+  sourceId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+};
+
+export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility };
+
 /** A connection another app (The Transcribinator) uses to reach your bestiary. */
 export type IntegrationToken = {
   id: string;
@@ -375,6 +407,17 @@ export type PlatformClient = {
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   followList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /**
+   * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's) or "official".
+   * Sharing (visibility "public") needs a display name: error display_name_required.
+   */
+  listHomebrew: (options?: { scope?: "default" | "mine" | "public" | "official"; kind?: HomebrewKind; q?: string; sort?: "name" | "new"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: HomebrewItem[] }>>;
+  getHomebrew: (id: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  createHomebrew: (input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  updateHomebrew: (id: string, input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  deleteHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  /** A private copy of a public (or official) entry, yours to change. */
+  copyHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
   /** Creates a connection; `token` is returned only this once. */
@@ -896,6 +939,20 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getCommunityList: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}`),
     followList: (id, csrfToken) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: {}, csrfToken }),
     unfollowList: (id, csrfToken) => npcRequest("DELETE", `community/lists/${encodeURIComponent(id)}/follow`, { csrfToken }),
+    listHomebrew: (options = {}) => {
+      const query = new URLSearchParams();
+      for (const key of ["scope", "kind", "q", "sort", "limit", "offset"] as const) {
+        const value = options[key];
+        if (value != null && value !== "") query.set(key, String(value));
+      }
+      const qs = query.toString();
+      return npcRequest("GET", `homebrew${qs ? `?${qs}` : ""}`);
+    },
+    getHomebrew: (id) => npcRequest("GET", `homebrew/${encodeURIComponent(id)}`),
+    createHomebrew: (input, csrfToken) => npcRequest("POST", "homebrew", { json: input, csrfToken }),
+    updateHomebrew: (id, input, csrfToken) => npcRequest("PUT", `homebrew/${encodeURIComponent(id)}`, { json: input, csrfToken }),
+    deleteHomebrew: (id, csrfToken) => npcRequest("DELETE", `homebrew/${encodeURIComponent(id)}`, { csrfToken }),
+    copyHomebrew: (id, csrfToken) => npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy`, { json: {}, csrfToken }),
     generateMissingNpcImages: (id, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
