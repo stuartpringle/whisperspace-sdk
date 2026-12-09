@@ -28,7 +28,8 @@ export type PlatformClientOptions = {
 };
 
 export type CharacterSession = {
-  user: { id: string; email: string; isAdmin?: boolean } | null;
+  /** displayName: the public name shared content is credited to (null until chosen). */
+  user: { id: string; email: string; isAdmin?: boolean; displayName?: string | null } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -57,6 +58,8 @@ export type NpcMeta = {
   owned: boolean;
   editable: boolean;
   sourceNpcId: string | null;
+  /** Display name of a community (public) NPC's owner; null for others or an unnamed owner. */
+  author?: string | null;
 };
 export type NpcEnvelope = { record: NpcRecordV1; meta: NpcMeta };
 export type NpcSummary = NpcMeta & {
@@ -98,7 +101,27 @@ export type NpcList = {
   description: string | null;
   count: number;
   contains?: boolean;
+  /** private, or public (anyone can read it and follow it; only its public/official NPCs show). */
+  visibility?: NpcListVisibility;
+  /** Your private NPCs in it, which others can't see. */
+  hiddenCount?: number;
+  followers?: number;
   createdAt: string;
+  updatedAt: string;
+};
+export type NpcListVisibility = "private" | "public";
+/** A public list as anyone sees it (count = its public and official NPCs). */
+export type CommunityNpcList = {
+  id: string;
+  name: string;
+  description: string | null;
+  visibility: NpcListVisibility;
+  author: string | null;
+  owned: boolean;
+  count: number;
+  followers: number;
+  following: boolean;
+  publishedAt: string | null;
   updatedAt: string;
 };
 
@@ -304,7 +327,7 @@ export type PlatformClient = {
     capability: string,
     csrfToken?: string
   ) => Promise<ObrRoomBackupSaveResponse>;
-  /** With `options.list`, the NPCs in one of your lists (the scope is ignored). */
+  /** With `options.list`, the NPCs you can see in one of your lists or a public one (the scope is ignored). */
   listNpcs: (scope?: NpcListScope, options?: { list?: string }) => Promise<NpcResult<{ items: NpcSummary[] }>>;
   getNpc: (id: string) => Promise<NpcResult<NpcEnvelope>>;
   createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
@@ -328,10 +351,11 @@ export type PlatformClient = {
   generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
-  /** Your NPC lists by name; with `npcId`, each says whether it holds that NPC. */
-  listNpcLists: (npcId?: string) => Promise<NpcResult<{ items: NpcList[] }>>;
-  createNpcList: (fields: { name: string; description?: string | null }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
-  updateNpcList: (id: string, fields: { name?: string; description?: string | null }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** Your NPC lists by name (with `npcId`, each says whether it holds that NPC), and the public lists you follow. */
+  listNpcLists: (npcId?: string) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
+  /** Public lists need a display name (`409 display_name_required`). */
+  createNpcList: (fields: { name: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  updateNpcList: (id: string, fields: { name?: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Deletes the list only; its NPCs stay. */
   deleteNpcList: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Adds any NPC you can see (yours, official, community). */
@@ -343,6 +367,14 @@ export type PlatformClient = {
     change: { add?: string[]; remove?: string[] },
     csrfToken?: string
   ) => Promise<NpcResult<{ list: NpcList; added: number; removed: number; skipped: string[] }>>;
+  /** Sets your public display name (unique; `409 display_name_taken`). Sharing anything needs one. */
+  setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
+  /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
+  followList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
   /** Creates a connection; `token` is returned only this once. */
@@ -851,6 +883,19 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
     changeNpcListMembers: (listId, change, csrfToken) =>
       npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/npcs`, { json: change, csrfToken }),
+    setDisplayName: (displayName, csrfToken) => npcRequest("PUT", "account/display-name", { json: { displayName }, csrfToken }),
+    listCommunityLists: (options = {}) => {
+      const query = new URLSearchParams();
+      if (options.q) query.set("q", options.q);
+      if (options.sort) query.set("sort", options.sort);
+      if (options.limit != null) query.set("limit", String(options.limit));
+      if (options.offset != null) query.set("offset", String(options.offset));
+      const qs = query.toString();
+      return npcRequest("GET", `community/lists${qs ? `?${qs}` : ""}`);
+    },
+    getCommunityList: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}`),
+    followList: (id, csrfToken) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: {}, csrfToken }),
+    unfollowList: (id, csrfToken) => npcRequest("DELETE", `community/lists/${encodeURIComponent(id)}/follow`, { csrfToken }),
     generateMissingNpcImages: (id, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
