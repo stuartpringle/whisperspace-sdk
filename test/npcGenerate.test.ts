@@ -156,6 +156,17 @@ test("questions only when allowed; at most 5, choice needs options", () => {
   assert.throws(() => normalizeNpcGenerateReply(reply, sanitizeNpcGenerateInput({ allowQuestions: false }), opts), /no NPCs/);
 });
 
+test("ticked questions: always asked, and they win over NPCs built anyway; off unless asked", () => {
+  assert.equal(sanitizeNpcGenerateInput({}).allowQuestions, false);
+  const asked = sanitizeNpcGenerateInput({ allowQuestions: true, description: "a dock thug" });
+  const tables = { specials: [], tactics: [], unsettling: [], lesser: [], greater: [] };
+  assert.match(buildNpcGeneratePrompt(asked, { tables, gear }), /this reply is questions only\. Return 2 to 5 questions/);
+  const both = { npcs: [draft()], questions: [{ id: "a", question: "Gang?", kind: "yesno", options: [], assumption: "Yes" }] };
+  assert.equal(normalizeNpcGenerateReply(both, asked, opts).kind, "questions");
+  // A reply that ignored the instruction and only built NPCs still works.
+  assert.equal(normalizeNpcGenerateReply({ npcs: [draft()], questions: [] }, asked, opts).kind, "npcs");
+});
+
 test("reply schema is strict (every property required) and the prompt covers the request", () => {
   const check = (s: any): void => {
     if (s?.type === "object") {

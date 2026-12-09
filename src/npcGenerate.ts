@@ -36,6 +36,7 @@ import { validateNpcRecordV1 } from "./npcSchema";
 // ---- Request ------------------------------------------------------------------
 
 export const NPC_GENERATE_MAX_QUESTIONS = 5;
+const NPC_QUESTIONS_MIN = 2;
 export const NPC_GENERATE_MAX_CHOICES = 4;
 export const NPC_GENERATE_DESCRIPTION_MAX = 2000;
 /** Tags on generated drafts: every draft, and a family's shared tag prefix. */
@@ -123,7 +124,7 @@ export function sanitizeNpcGenerateInput(raw: unknown): NpcGenerateInput {
     type,
     tiers,
     description: text(r.description, NPC_GENERATE_DESCRIPTION_MAX) || undefined,
-    allowQuestions: r.allowQuestions !== false && answers.length === 0,
+    allowQuestions: r.allowQuestions === true && answers.length === 0,
     role,
     naming,
     whisperTouched: typeof r.whisperTouched === "boolean" ? r.whisperTouched : null,
@@ -394,13 +395,12 @@ export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerate
   }
 
   const ask = input.allowQuestions
-    ? (input.description || input.source
-        ? `Decide whether to ask questions first (up to ${NPC_GENERATE_MAX_QUESTIONS}). Ask when the request is open-ended or ` +
-          `leaves choices that change the NPCs a lot (who they are, what they want, tone, how they fight, how they fit a ` +
-          `campaign); for example "the main villain group for my campaign" deserves questions. Build straight away when the ` +
-          `request is already specific. `
-        : `There is no description: the user wants a surprise, so build straight away without questions. `) +
-      `To ask, return the questions and an empty "npcs" list. ` +
+    ? `The user ticked "ask me questions first": this reply is questions only. Return ${NPC_QUESTIONS_MIN} to ` +
+      `${NPC_GENERATE_MAX_QUESTIONS} questions and an empty "npcs" list; you build the NPCs in a later request that carries ` +
+      `the answers. Ask about the choices that would change the NPCs most and that the request leaves open (who they are ` +
+      `and what they want, tone, how they fight or cause trouble, how they fit the campaign or a faction, ` +
+      `${input.description || input.source ? "anything ambiguous in the user text" : "what kind of NPC the user has in mind, since there is no description"}). ` +
+      `Don't ask about anything the request already settles. ` +
       `Each question is optional for the user: give its kind (text, yesno, or choice with up to ${NPC_GENERATE_MAX_CHOICES} ` +
       `options) and the assumption you will make if it is left blank. Ids: q1, q2, ...`
     : `Do not ask questions: return an empty "questions" list and build the NPCs.`;
@@ -695,13 +695,14 @@ function sourceNote(source: NpcGenerateSource | undefined): string {
 }
 
 /**
- * Fits a model reply to the rules: questions (when allowed and no NPCs came back) or NPC
+ * Fits a model reply to the rules: questions (when the user asked for them) or NPC
  * records, each checked against its own tier, ready to save as private drafts.
  */
 export function normalizeNpcGenerateReply(reply: unknown, input: NpcGenerateInput, opts: NormalizeOptions): NormalizedReply {
   const r = (reply && typeof reply === "object" ? reply : {}) as Record<string, unknown>;
   const drafts = Array.isArray(r.npcs) ? (r.npcs as unknown[]) : [];
-  if (!drafts.length && input.allowQuestions) {
+  // The user asked for questions first: questions win even if the model also built NPCs.
+  if (input.allowQuestions) {
     const questions = normalizeQuestions(r.questions);
     if (questions.length) return { kind: "questions", questions };
   }
