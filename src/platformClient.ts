@@ -60,6 +60,8 @@ export type NpcMeta = {
   sourceNpcId: string | null;
   /** Display name of a community (public) NPC's owner; null for others or an unnamed owner. */
   author?: string | null;
+  /** Hidden from the community by a moderator (private until an admin restores it). */
+  hidden?: boolean;
 };
 export type NpcEnvelope = { record: NpcRecordV1; meta: NpcMeta };
 export type NpcSummary = NpcMeta & {
@@ -106,6 +108,8 @@ export type NpcList = {
   /** Your private NPCs in it, which others can't see. */
   hiddenCount?: number;
   followers?: number;
+  /** Hidden from the community by a moderator: it can't be made public again until restored. */
+  hidden?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -150,12 +154,48 @@ export type HomebrewItem = {
   editable: boolean;
   /** The entry this was copied from. */
   sourceId: string | null;
+  /** Hidden from the community by a moderator (private until an admin restores it). */
+  hidden?: boolean;
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
 };
 
 export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility };
+
+/** What can be reported: a community NPC, a homebrew entry or a public NPC list. */
+export type ReportType = "npc" | "homebrew" | "list";
+export type ReportReason = "offensive" | "spam" | "broken" | "stolen" | "other";
+/** hide: back to private (the owner can't share it again until restored); promote: official (not lists). */
+export type ModerationAction = "hide" | "restore" | "promote" | "dismiss";
+export type ReportResolution = "hidden" | "restored" | "promoted" | "dismissed";
+/** A reported entry as the moderation queue shows it (null once deleted). */
+export type ModerationTarget = {
+  name: string;
+  visibility: NpcVisibility;
+  hidden: boolean;
+  hiddenAt: string | null;
+  author: string | null;
+  updatedAt: string | null;
+  /** homebrew */
+  kind?: HomebrewKind;
+  /** npc */
+  tier?: number;
+  npcType?: string;
+  /** list */
+  description?: string | null;
+};
+export type ContentReport = {
+  id: string;
+  reason: ReportReason;
+  note: string | null;
+  /** The reporter's display name (admins only see this). */
+  reporter: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolution: ReportResolution | null;
+};
+export type ModerationEntry = { type: ReportType; id: string; target: ModerationTarget | null; reports: ContentReport[] };
 
 /** A connection another app (The Transcribinator) uses to reach your bestiary. */
 export type IntegrationToken = {
@@ -418,6 +458,12 @@ export type PlatformClient = {
   deleteHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** A private copy of a public (or official) entry, yours to change. */
   copyHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  /** Report a shared entry to the moderators (again: updates your report). Needs a session. */
+  reportContent: (input: { type: ReportType; id: string; reason: ReportReason; note?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  /** Admin: reported entries, newest first (open, or closed with their resolutions); openCount = entries waiting. */
+  listReports: (options?: { status?: "open" | "closed"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: ModerationEntry[]; openCount: number }>>;
+  /** Admin: act on an entry (reported or not); closes its open reports. */
+  resolveReport: (input: { type: ReportType; id: string; action: ModerationAction }, csrfToken?: string) => Promise<NpcResult<{ type: ReportType; id: string; target: ModerationTarget | null }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
   /** Creates a connection; `token` is returned only this once. */
@@ -953,6 +999,17 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     updateHomebrew: (id, input, csrfToken) => npcRequest("PUT", `homebrew/${encodeURIComponent(id)}`, { json: input, csrfToken }),
     deleteHomebrew: (id, csrfToken) => npcRequest("DELETE", `homebrew/${encodeURIComponent(id)}`, { csrfToken }),
     copyHomebrew: (id, csrfToken) => npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy`, { json: {}, csrfToken }),
+    reportContent: (input, csrfToken) => npcRequest("POST", "reports", { json: input, csrfToken }),
+    listReports: (options = {}) => {
+      const query = new URLSearchParams();
+      for (const key of ["status", "limit", "offset"] as const) {
+        const value = options[key];
+        if (value != null) query.set(key, String(value));
+      }
+      const qs = query.toString();
+      return npcRequest("GET", `admin/reports${qs ? `?${qs}` : ""}`);
+    },
+    resolveReport: (input, csrfToken) => npcRequest("POST", "admin/reports/resolve", { json: input, csrfToken }),
     generateMissingNpcImages: (id, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
