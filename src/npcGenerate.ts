@@ -28,7 +28,7 @@ import {
   type NpcType,
 } from "./npc";
 import { NPC_RANGES, type NpcGearData } from "./npcGear";
-import type { NpcGearRules, NpcRuleOption, NpcRuleTables } from "./npcRuleTables";
+import type { NpcGearRules, NpcRuleOption, NpcRuleTables, NpcRulesReference } from "./npcRuleTables";
 import { NANOMANCY_EFFECTS, NPC_NANOMANCY_SPECIAL_PREFIX, NPC_SPECIAL_SLOTS, nanomancyNpcSpecial } from "./nanomancy";
 import { EMPATHIC_ABILITIES, NPC_EMPATHY_SPECIAL_PREFIX, empathyNpcSpecial } from "./empathy";
 import { validateNpcRecordV1 } from "./npcSchema";
@@ -268,7 +268,26 @@ export type NpcGenerateContext = {
   gearRules?: NpcGearRules;
   /** "The World" chapter as text: factions, places, beliefs. */
   world?: string;
+  /** Conditions, combat actions, feats, cyberware and the Hacking chapter. */
+  reference?: NpcRulesReference;
 };
+
+const HACKER_HINT = /hack|netrun|decker|cyberdeck|intrusion|slicer|\bice\b|security (system|drone)|infosec|data ?thie/i;
+const NANOMANCER_HINT = /nanoman|nanite/i;
+
+/** The request's free text (description, source, answers), for deciding which optional rules to send. */
+function requestText(input: NpcGenerateInput): string {
+  const s = input.source;
+  return [input.description, input.name, input.faction, s?.description, s?.whereMet, ...(input.answers ?? []).map((a) => a.answer)]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Which optional rules sections this request needs (hacking and nanomancy detail are long). */
+export function npcPromptExtras(input: NpcGenerateInput): { hacking: boolean; nanomancy: boolean } {
+  const text = requestText(input);
+  return { hacking: HACKER_HINT.test(text), nanomancy: NANOMANCER_HINT.test(text) };
+}
 
 const optionLines = (options: NpcRuleOption[]) =>
   options.map((o) => `- ${o.name}${o.variableCost ? " (X)" : ""}: ${o.effect.replace(/\s+/g, " ").trim()}`).join("\n");
@@ -340,6 +359,13 @@ export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerate
     .join("\n");
   const natural = NPC_NATURAL_ATTACK_OPTIONS.map((o) => `${o.label}: DC ${o.useDC}, damage ${o.damageModifier >= 0 ? "+" : ""}${o.damageModifier} to the tier's base`).join("; ");
   const nanomancy = NANOMANCY_EFFECTS.map((e) => `${e.name} (${e.field})`).join(", ");
+  const ref = ctx.reference;
+  const extras = npcPromptExtras(input);
+  const actionLines = (kind: "action" | "reaction" | "free") =>
+    (ref?.actions ?? [])
+      .filter((a) => a.kind === kind)
+      .map((a) => `- ${a.name}${a.cost ? ` (${a.cost}${a.trigger ? `; when: ${a.trigger}` : ""})` : ""}: ${a.effect}`)
+      .join("\n");
   const empathy = EMPATHIC_ABILITIES.map((a) => `${a.name} (${a.path})`).join(", ");
 
   const userText: string[] = [];
@@ -405,6 +431,11 @@ manifestations: kind "unsettling" (free, descriptive), "lesser" (one is free), "
 Non-Whisper-touched NPCs only use kind "special".
 Nanomancer NPCs: a Special named "${NPC_NANOMANCY_SPECIAL_PREFIX}<effect>" per effect (effects: ${nanomancy}); give them high Mental.
 Empath NPCs: a Special named "${NPC_EMPATHY_SPECIAL_PREFIX}<ability>" per ability (abilities: ${empathy}); give them high Social.
+Specials and tactics: when an effect inflicts a condition, use the condition's exact name below (with a number for
+any (X), e.g. "Bleeding (2)"), and refer to the combat actions and reactions below by name instead of inventing
+near-copies of them. Feats and cyberware below are player options: base Specials on them where they fit the concept
+(e.g. a cyber-enhanced enforcer gets a Special modelled on a Reflex Booster; a cult zealot one modelled on Fanatical
+Devotion), scaled to the NPC's tier (higher-tier cyberware for higher-tier NPCs).
 Tactics: a short behaviour summary for combatants, or null.
 Description: one or two vivid sentences on looks and manner (it is also used to draw a portrait).
 Non-combat NPCs may have no attacks, armour or tactics.`,
@@ -416,6 +447,22 @@ Non-combat NPCs may have no attacks, armour or tactics.`,
     gearRules?.damageTypes.length
       ? `## Damage types\n${gearRules.damageTypes.map((d) => `- ${d.name}: ${d.description}${d.effect ? ` (${d.effect})` : ""}`).join("\n")}`
       : "",
+    ref?.conditions.length
+      ? `## Conditions (use these exact names)\n${ref.conditions.map((c) => `- ${c.name}: ${c.effect}`).join("\n")}`
+      : "",
+    ref?.actions.length
+      ? `## Combat actions (each round: 3 actions and 1 reaction)\nActions:\n${actionLines("action")}\nReactions:\n${actionLines("reaction")}\nFree actions:\n${actionLines("free")}`
+      : "",
+    ref?.feats.length
+      ? `## Feats (player options; models for Specials)\n${ref.feats.map((f) => `- ${f.category ? `${f.category}: ` : ""}${f.name}: ${f.effect}`).join("\n")}`
+      : "",
+    ref?.cyberware.length
+      ? `## Cyberware (player options by tier; models for Specials)\n${ref.cyberware.map((c) => `- ${c.name}${c.tier != null ? ` (tier ${c.tier})` : ""}: ${c.effect}`).join("\n")}`
+      : "",
+    extras.nanomancy
+      ? `## Nanomantic effects (for nanomancer NPCs)\n${NANOMANCY_EFFECTS.map((e) => `- ${e.name} (${e.field}, ${e.range}): ${e.summary.replace(/\s+/g, " ").trim()}`).join("\n")}`
+      : "",
+    extras.hacking && ref?.hacking ? `## Hacking (rules summary, for hacker NPCs)\n${ref.hacking}` : "",
     `## Weapon catalog (gear ids)\n${weapons}`,
     `## Armour catalog (gear ids)\n${armour}`,
     `## Request\n${requestLines(input).join("\n")}`,

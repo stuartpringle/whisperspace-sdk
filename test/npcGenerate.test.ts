@@ -8,7 +8,7 @@ import {
   sanitizeNpcGenerateInput,
   type NpcGenerateDraft,
 } from "../src/npcGenerate";
-import { extractNpcGearRules, extractNpcRuleTables, rulesChapterText } from "../src/npcRuleTables";
+import { extractNpcGearRules, extractNpcRuleTables, extractNpcRulesReference, rulesChapterText, shortenRulesText } from "../src/npcRuleTables";
 import { npcSpecialSlotsUsed } from "../src/npc";
 
 const gear = {
@@ -263,4 +263,38 @@ test("keyword tables, damage types and the world come from the published rules",
   assert.match(prompt, /## The world/);
   assert.match(prompt, /shotgun: Shotgun \(.*; Point Blank \(2\)\)/);
   assert.match(prompt, /Durability of at least 1/);
+});
+
+test("shortenRulesText keeps whole sentences", () => {
+  assert.equal(shortenRulesText("One. Two two. Three three three.", 14), "One. Two two.");
+  assert.equal(shortenRulesText("short", 100), "short");
+  assert.ok(shortenRulesText("a".repeat(50) + " b".repeat(50), 40).endsWith("…"));
+});
+
+test("conditions, actions, feats, cyberware and hacking come from the published rules", { skip: !existsSync(chapterPath("conditions.json")) }, () => {
+  const read = (name: string) => JSON.parse(readFileSync(chapterPath(name), "utf8"));
+  const ref = extractNpcRulesReference({
+    conditionsChapter: read("conditions.json"),
+    combatChapter: read("combat.json"),
+    featsChapter: read("archetypes-and-feats.json"),
+    hackingChapter: read("hacking.json"),
+    cyberware: JSON.parse(readFileSync(new URL("../cyberware.json", chapterPath("x")), "utf8")),
+  });
+  assert.ok(ref.conditions.some((c) => c.name === "Bleeding (X)"));
+  assert.ok(ref.conditions.every((c) => c.effect.length <= 320));
+  assert.ok(ref.actions.some((a) => a.name === "Dive for Cover" && a.kind === "reaction" && a.trigger));
+  assert.ok(ref.actions.some((a) => a.kind === "free"));
+  assert.ok(ref.feats.some((f) => f.category === "Assassin" && f.name === "Shadow Strike"));
+  assert.ok(ref.feats.every((f) => f.category));
+  assert.ok(ref.cyberware.some((c) => c.name === "Reflex Booster" && c.tier === 1));
+  assert.ok(ref.hacking && ref.hacking.length <= 8002);
+
+  const tables = { specials: [], tactics: [], unsettling: [], lesser: [], greater: [] };
+  const plain = buildNpcGeneratePrompt(sanitizeNpcGenerateInput({ description: "a dock thug" }), { tables, gear, reference: ref });
+  for (const h of ["Conditions", "Combat actions", "Feats", "Cyberware"]) assert.match(plain, new RegExp(`## ${h}`));
+  assert.doesNotMatch(plain, /## Hacking|## Nanomantic effects/);
+  const hacker = buildNpcGeneratePrompt(sanitizeNpcGenerateInput({ description: "a netrunner" }), { tables, gear, reference: ref });
+  assert.match(hacker, /## Hacking/);
+  const nano = buildNpcGeneratePrompt(sanitizeNpcGenerateInput({ description: "a nanomancer zealot" }), { tables, gear, reference: ref });
+  assert.match(nano, /## Nanomantic effects.*\n- Thermal Bloom/);
 });

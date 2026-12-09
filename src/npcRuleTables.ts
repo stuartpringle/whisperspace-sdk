@@ -168,3 +168,137 @@ export function rulesChapterText(chapter: RulesSection, maxChars = 20000): strin
   const text = lines.join("\n");
   return text.length > maxChars ? `${text.slice(0, maxChars).replace(/\s+\S*$/, "")} …` : text;
 }
+
+// ---- More rules for AI-written NPCs: conditions, actions, feats, cyberware, hacking ---
+
+export const NPC_CONDITIONS_CHAPTER_ASSET = "chapters/conditions.json";
+export const NPC_FEATS_CHAPTER_ASSET = "chapters/archetypes-and-feats.json";
+export const NPC_HACKING_CHAPTER_ASSET = "chapters/hacking.json";
+export const NPC_CYBERWARE_ASSET = "cyberware.json";
+
+export type NpcCombatAction = NpcNamedRule & { kind: "action" | "reaction" | "free"; cost: string; trigger: string };
+export type NpcFeatRule = NpcNamedRule & { category: string };
+export type NpcCyberwareRule = NpcNamedRule & { tier: number | null };
+
+export type NpcRulesReference = {
+  conditions: NpcNamedRule[];
+  actions: NpcCombatAction[];
+  feats: NpcFeatRule[];
+  cyberware: NpcCyberwareRule[];
+  /** The Hacking chapter as text; only sent for hacker NPCs. */
+  hacking?: string;
+};
+
+export type NpcRulesReferenceSources = {
+  conditionsChapter?: RulesSection | null;
+  combatChapter?: RulesSection | null;
+  featsChapter?: RulesSection | null;
+  hackingChapter?: RulesSection | null;
+  /** The cyberware.json data asset ({ cyberware: [...] }). */
+  cyberware?: unknown;
+};
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Shortens to whole sentences within `max` characters (cutting mid-sentence only if the first is longer). */
+export function shortenRulesText(text: string, max: number): string {
+  const flat = oneLine(text);
+  if (flat.length <= max) return flat;
+  const sentences = flat.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [];
+  let out = "";
+  for (const s of sentences) {
+    if ((out + s).trim().length > max) break;
+    out += s;
+  }
+  return out.trim() || `${flat.slice(0, max).replace(/\s+\S*$/, "")} …`;
+}
+
+function sectionText(section: RulesSection): string {
+  const parts: string[] = [];
+  const walk = (s: RulesSection) => {
+    for (const block of s.content ?? []) {
+      if (block.type === "paragraph" && block.text?.trim()) parts.push(block.text.trim());
+      if (block.type === "list") for (const item of block.items ?? []) if (item.text?.trim()) parts.push(item.text.trim());
+    }
+    for (const child of s.sections ?? []) walk(child);
+  };
+  walk(section);
+  // List items often lack a full stop; add one so they read (and shorten) as sentences.
+  return parts.map((p) => (/[.!?:;]$/.test(p) ? p : `${p}.`)).join(" ");
+}
+
+function findSection(section: RulesSection, title: string): RulesSection | null {
+  for (const child of section.sections ?? []) {
+    if (child.title?.trim().toLowerCase() === title.toLowerCase()) return child;
+    const found = findSection(child, title);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Each condition (a sub-section of the Conditions chapter) with a shortened effect. */
+export function extractNpcConditions(chapter: RulesSection, maxChars = 320): NpcNamedRule[] {
+  return (chapter.sections ?? []).flatMap((group) =>
+    (group.sections ?? []).flatMap((c) => {
+      const name = c.title?.trim();
+      const effect = shortenRulesText(sectionText(c), maxChars);
+      return name && effect ? [{ name, effect }] : [];
+    })
+  );
+}
+
+/** The Actions, Reactions and Free Actions tables from the Combat chapter. */
+export function extractNpcCombatActions(combatChapter: RulesSection, maxChars = 220): NpcCombatAction[] {
+  const list = findSection(combatChapter, "List of Actions, Reactions, and Free Actions");
+  const kinds: Record<string, NpcCombatAction["kind"]> = { actions: "action", reactions: "reaction", "free actions": "free" };
+  return (list?.content ?? []).flatMap((block) => {
+    if (block.type !== "table" || !block.rows || block.rows.length < 3) return [];
+    const kind = kinds[rulesCellText(block.rows[0][0]).toLowerCase()];
+    if (!kind) return [];
+    const header = block.rows[1].map((c) => rulesCellText(c).toLowerCase());
+    const col = (name: string) => header.indexOf(name);
+    return block.rows.slice(2).flatMap((row) => {
+      const name = rulesCellText(row[0]);
+      const at = (i: number) => (i >= 0 ? oneLine(rulesCellText(row[i])) : "");
+      const effect = shortenRulesText(at(col("description")), maxChars);
+      return name ? [{ name, kind, cost: at(col("cost")), trigger: at(col("trigger")), effect }] : [];
+    });
+  });
+}
+
+/** The feat table (category carried down over blank cells), with shortened descriptions. */
+export function extractNpcFeats(chapter: RulesSection, maxChars = 180): NpcFeatRule[] {
+  const table = (chapter.content ?? []).find(
+    (b) => b.type === "table" && rulesCellText(b.rows?.[0]?.[1]).toLowerCase() === "feat name"
+  );
+  let category = "";
+  return (table?.rows ?? []).slice(1).flatMap((row) => {
+    category = rulesCellText(row[0]) || category;
+    const name = rulesCellText(row[1]);
+    const effect = shortenRulesText(rulesCellText(row[3]), maxChars);
+    return name && effect ? [{ category, name, effect }] : [];
+  });
+}
+
+/** Cyberware from the cyberware.json data asset. */
+export function extractNpcCyberware(data: unknown): NpcCyberwareRule[] {
+  const list = (data as { cyberware?: unknown })?.cyberware;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((raw) => {
+    const x = raw as { name?: unknown; tier?: unknown; effect?: unknown };
+    const name = typeof x.name === "string" ? x.name.trim() : "";
+    const effect = typeof x.effect === "string" ? oneLine(x.effect) : "";
+    return name && effect ? [{ name, effect, tier: typeof x.tier === "number" ? x.tier : null }] : [];
+  });
+}
+
+/** Everything above from whichever sources loaded; a missing source leaves its part empty. */
+export function extractNpcRulesReference(src: NpcRulesReferenceSources): NpcRulesReference {
+  return {
+    conditions: src.conditionsChapter ? extractNpcConditions(src.conditionsChapter) : [],
+    actions: src.combatChapter ? extractNpcCombatActions(src.combatChapter) : [],
+    feats: src.featsChapter ? extractNpcFeats(src.featsChapter) : [],
+    cyberware: extractNpcCyberware(src.cyberware),
+    hacking: src.hackingChapter ? rulesChapterText(src.hackingChapter, 8000) : undefined,
+  };
+}
