@@ -28,7 +28,7 @@ import {
   type NpcType,
 } from "./npc";
 import { NPC_RANGES, type NpcGearData } from "./npcGear";
-import type { NpcRuleOption, NpcRuleTables } from "./npcRuleTables";
+import type { NpcGearRules, NpcRuleOption, NpcRuleTables } from "./npcRuleTables";
 import { NANOMANCY_EFFECTS, NPC_NANOMANCY_SPECIAL_PREFIX, NPC_SPECIAL_SLOTS, nanomancyNpcSpecial } from "./nanomancy";
 import { EMPATHIC_ABILITIES, NPC_EMPATHY_SPECIAL_PREFIX, empathyNpcSpecial } from "./empathy";
 import { validateNpcRecordV1 } from "./npcSchema";
@@ -166,6 +166,7 @@ export type NpcGenerateDraft = {
     damage: number | null;
     range: string | null;
     damageType: string | null;
+    keywords: string[];
     notes: string | null;
   }>;
   armour: Array<{
@@ -174,6 +175,7 @@ export type NpcGenerateDraft = {
     name: string;
     protection: number | null;
     durability: number | null;
+    keywords: string[];
     notes: string | null;
   }>;
   specials: Array<{ name: string; effect: string; kind: NpcSpecialKind; cost: number | null }>;
@@ -225,6 +227,7 @@ export const NPC_GENERATE_REPLY_SCHEMA = obj({
           damage: nullable("integer"),
           range: nullable("string"),
           damageType: nullable("string"),
+          keywords: { type: "array", items: { type: "string" } },
           notes: nullable("string"),
         }),
       },
@@ -236,6 +239,7 @@ export const NPC_GENERATE_REPLY_SCHEMA = obj({
           name: { type: "string" },
           protection: nullable("integer"),
           durability: nullable("integer"),
+          keywords: { type: "array", items: { type: "string" } },
           notes: nullable("string"),
         }),
       },
@@ -260,6 +264,10 @@ export type NpcGenerateContext = {
   gear: NpcGearData;
   /** The house setting primer (the image settings hold it). */
   setting?: string;
+  /** Weapon/armour keywords and damage types from the rules, so NPCs reuse them. */
+  gearRules?: NpcGearRules;
+  /** "The World" chapter as text: factions, places, beliefs. */
+  world?: string;
 };
 
 const optionLines = (options: NpcRuleOption[]) =>
@@ -313,13 +321,22 @@ function requestLines(input: NpcGenerateInput): string[] {
 
 /** The instruction for the model: rules, catalog, request, and how to answer. */
 export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerateContext): string {
+  const gearRules = ctx.gearRules;
   const weapons = ctx.gear.weapons
     .filter((w) => w.id)
-    .map((w) => `- ${w.id}: ${w.name} (DC ${w.useDC ?? "?"}, damage ${w.damage ?? "?"}, range ${w.range ?? "?"}${w.damageType ? `, ${w.damageType}` : ""})`)
+    .map(
+      (w) =>
+        `- ${w.id}: ${w.name} (DC ${w.useDC ?? "?"}, damage ${w.damage ?? "?"}, range ${w.range ?? "?"}${w.damageType ? `, ${w.damageType}` : ""}` +
+        `${w.keywords?.length ? `; ${w.keywords.join(", ")}` : ""})`
+    )
     .join("\n");
   const armour = ctx.gear.armour
     .filter((a) => a.id)
-    .map((a) => `- ${a.id}: ${a.name} (Protection ${a.protection ?? 0}, durability ${a.durability ?? 0})`)
+    .map(
+      (a) =>
+        `- ${a.id}: ${a.name} (Protection ${a.protection ?? 0}, Durability ${a.durability ?? 0}` +
+        `${a.keywords?.length ? `; ${a.keywords.join(", ")}` : ""}${a.special ? `; ${a.special.replace(/\s+/g, " ").trim()}` : ""})`
+    )
     .join("\n");
   const natural = NPC_NATURAL_ATTACK_OPTIONS.map((o) => `${o.label}: DC ${o.useDC}, damage ${o.damageModifier >= 0 ? "+" : ""}${o.damageModifier} to the tier's base`).join("; ");
   const nanomancy = NANOMANCY_EFFECTS.map((e) => `${e.name} (${e.field})`).join(", ");
@@ -365,15 +382,24 @@ export function buildNpcGeneratePrompt(input: NpcGenerateInput, ctx: NpcGenerate
   return [
     "You are designing NPC stat blocks for Whisperspace, a science-fiction tabletop RPG. Reply with JSON only, following the given schema.",
     ctx.setting ? `## Setting\n${ctx.setting}` : "",
+    ctx.world
+      ? `## The world (from the rules: factions, places and beliefs to draw on; use them where they fit the request)\n${ctx.world}`
+      : "",
     `## NPC rules
 NPCs have a Tier and up to 13 broad Competencies (unlisted = +0; set unused ones to 0). They roll 1d12 + Competency.
 Competencies: ${NPC_COMPETENCY_IDS.map((id) => NPC_COMPETENCY_LABELS[id]).join(", ")}.
 Give each NPC exactly its tier's Competency ratings (highest first) in the Competencies that fit its concept best:
 ${tierLines()}
 Types: ${NPC_TYPES.map((t) => NPC_TYPE_LABELS[t]).join(", ")}. Only ${NPC_WHISPER_TOUCHED_TYPES.join(", ")} can be Whisper-touched.
-Attacks: "gear" attacks use a weapon id from the catalog (stats come from it; leave useDC/damage/range null). "natural" attacks
-(claws, bites, built-in weapons) set useDC/damage/range: ${natural}. Ranges: ${NPC_RANGES.join(", ")}.
-Armour: "gear" uses an armour id from the catalog; "natural" sets Protection within the tier's range.
+Attacks: "gear" attacks use a weapon id from the catalog (stats and keywords come from it; leave useDC/damage/range null
+and keywords empty). "natural" attacks (claws, bites, built-in or signature weapons) set useDC/damage/range: ${natural}.
+Ranges: ${NPC_RANGES.join(", ")}. Give natural attacks a damage type${gearRules?.damageTypes.length ? ` (${gearRules.damageTypes.map((d) => d.name).join(", ")})` : ""} and keywords.
+Armour: "gear" uses an armour id from the catalog; "natural" (hide, plating, shields) sets Protection within the tier's range,
+a Durability of at least 1 (how much punishment it takes before it fails; 1-4, tougher at higher tiers) and keywords.
+Keywords: use the game's keywords below by their exact names, filling in any (X) with a number (e.g. "Piercing (1)");
+invent a new keyword only when none fits, and then explain it in notes.
+Variety: don't default to the same few weapons; mix gear and natural attacks, ranges, damage types and keywords to fit
+each concept, and make the NPCs in a group distinct from one another.
 Specials: at most ${NPC_SPECIAL_SLOTS} Special slots. Use kind "special" for normal Specials. Whisper-touched NPCs may add
 manifestations: kind "unsettling" (free, descriptive), "lesser" (one is free), "greater" (uses a slot; "(X)" ones cost X slots, set cost).
 Non-Whisper-touched NPCs only use kind "special".
@@ -385,6 +411,11 @@ Non-combat NPCs may have no attacks, armour or tactics.`,
     `## Specials (examples from the rules; you may invent others in the same style)\n${optionLines(ctx.tables.specials)}`,
     `## Tactics (examples)\n${optionLines(ctx.tables.tactics)}`,
     `## Manifestations (Whisper-touched only)\nUnsettling:\n${optionLines(ctx.tables.unsettling)}\nLesser:\n${optionLines(ctx.tables.lesser)}\nGreater:\n${optionLines(ctx.tables.greater)}`,
+    gearRules?.weaponKeywords.length ? `## Weapon keywords\n${gearRules.weaponKeywords.map((k) => `- ${k.name}: ${k.effect}`).join("\n")}` : "",
+    gearRules?.armourKeywords.length ? `## Armour keywords\n${gearRules.armourKeywords.map((k) => `- ${k.name}: ${k.effect}`).join("\n")}` : "",
+    gearRules?.damageTypes.length
+      ? `## Damage types\n${gearRules.damageTypes.map((d) => `- ${d.name}: ${d.description}${d.effect ? ` (${d.effect})` : ""}`).join("\n")}`
+      : "",
     `## Weapon catalog (gear ids)\n${weapons}`,
     `## Armour catalog (gear ids)\n${armour}`,
     `## Request\n${requestLines(input).join("\n")}`,
@@ -472,6 +503,20 @@ function naturalDamageRange(tier: NpcTier, useDC: number) {
   return { min: Math.max(1, base.min + option.damageModifier), max: base.max == null ? null : Math.max(1, base.max + option.damageModifier) };
 }
 
+/** An attack's or armour's keywords: trimmed, distinct, at most 8. */
+function keywordList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const k of raw) {
+    const text = str(k, 60);
+    if (!text || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    out.push(text);
+  }
+  return out.slice(0, 8);
+}
+
 function normalizeAttacks(raw: unknown, tier: NpcTier, gear: NpcGearData, notes: string[]): NpcAttack[] {
   if (!Array.isArray(raw)) return [];
   const out: NpcAttack[] = [];
@@ -500,6 +545,7 @@ function normalizeAttacks(raw: unknown, tier: NpcTier, gear: NpcGearData, notes:
     const damage = clamp(rawDamage, range.min, range.max ?? Math.max(rawDamage, range.min));
     if (useDC !== rawDc || damage !== rawDamage) notes.push(`${name}: fitted to Tier ${tier} (DC ${useDC}, damage ${damage}).`);
     const rangeText = NPC_RANGES.find((r) => sameName(r, str(x.range))) ?? "Melee";
+    const keywords = keywordList(x.keywords);
     out.push({
       source: "natural",
       name,
@@ -507,6 +553,7 @@ function normalizeAttacks(raw: unknown, tier: NpcTier, gear: NpcGearData, notes:
       damage,
       range: rangeText,
       ...(str(x.damageType, 40) ? { damageType: str(x.damageType, 40) } : {}),
+      ...(keywords.length ? { keywords } : {}),
       ...(notesText ? { notes: notesText } : {}),
     });
   }
@@ -533,8 +580,19 @@ function normalizeArmour(raw: unknown, tier: NpcTier, gear: NpcGearData, notes: 
     const rawProtection = int(x.protection) ?? min;
     const protection = clamp(rawProtection, min, max ?? rawProtection);
     if (protection !== rawProtection) notes.push(`${name}: Protection fitted to Tier ${tier} (${protection}).`);
-    const durability = Math.max(0, int(x.durability) ?? 0);
-    out.push({ source: "natural", name, protection, ...(durability ? { durability } : {}), ...(notesText ? { notes: notesText } : {}) });
+    // Armour always has Durability (it's what wears down); at least 1.
+    const rawDurability = int(x.durability);
+    const durability = Math.max(1, rawDurability ?? 1);
+    if (rawDurability !== durability) notes.push(`${name}: Durability set to ${durability}.`);
+    const keywords = keywordList(x.keywords);
+    out.push({
+      source: "natural",
+      name,
+      protection,
+      durability,
+      ...(keywords.length ? { keywords } : {}),
+      ...(notesText ? { notes: notesText } : {}),
+    });
   }
   return out;
 }

@@ -8,7 +8,7 @@ import {
   sanitizeNpcGenerateInput,
   type NpcGenerateDraft,
 } from "../src/npcGenerate";
-import { extractNpcRuleTables } from "../src/npcRuleTables";
+import { extractNpcGearRules, extractNpcRuleTables, rulesChapterText } from "../src/npcRuleTables";
 import { npcSpecialSlotsUsed } from "../src/npc";
 
 const gear = {
@@ -29,8 +29,8 @@ const draft = (over: Partial<NpcGenerateDraft> = {}): NpcGenerateDraft => ({
   faction: null,
   description: "A wiry ganger with a scarred jaw.",
   competencies: { physical: 0, reflex: 2, social: 0, toughness: 0, willpower: 0, mental: 0, cybernetics: 0, melee: 3, ranged: 2, military: 0, technical: 0, piloting: 0, gunnery: 0 },
-  attacks: [{ source: "gear", gearId: "pistol", name: "Pistol", useDC: null, damage: null, range: null, damageType: null, notes: null }],
-  armour: [{ source: "gear", gearId: "flak_vest", name: "Flak Vest", protection: null, durability: null, notes: null }],
+  attacks: [{ source: "gear", gearId: "pistol", name: "Pistol", useDC: null, damage: null, range: null, damageType: null, keywords: [], notes: null }],
+  armour: [{ source: "gear", gearId: "flak_vest", name: "Flak Vest", protection: null, durability: null, keywords: [], notes: null }],
   specials: [{ name: "Dirty Fighter", effect: "Once per round, +1 bonus die on a melee attack.", kind: "special", cost: null }],
   tactics: { name: null, text: "Fights from cover, flees when hurt." },
   ...over,
@@ -66,10 +66,10 @@ test("over-powered and broken parts are fitted to the tier, with notes", () => {
           tier: 1,
           competencies: { ...draft().competencies, melee: 5, reflex: 4, ranged: 3 },
           attacks: [
-            { source: "gear", gearId: "laser_cannon", name: "Laser Cannon", useDC: null, damage: null, range: null, damageType: null, notes: null },
-            { source: "natural", gearId: null, name: "Bite", useDC: 9, damage: 9, range: "melee", damageType: null, notes: null },
+            { source: "gear", gearId: "laser_cannon", name: "Laser Cannon", useDC: null, damage: null, range: null, damageType: null, keywords: [], notes: null },
+            { source: "natural", gearId: null, name: "Bite", useDC: 9, damage: 9, range: "melee", damageType: null, keywords: [], notes: null },
           ],
-          armour: [{ source: "natural", gearId: null, name: "Hide", protection: 5, durability: 2, notes: null }],
+          armour: [{ source: "natural", gearId: null, name: "Hide", protection: 5, durability: 2, keywords: [], notes: null }],
           specials: [
             { name: "Unsettling Gaze", effect: "Eyes glow.", kind: "unsettling", cost: null },
             { name: "A", effect: "a", kind: "special", cost: null },
@@ -212,4 +212,55 @@ test("listId is kept when it looks like an id", () => {
 test("autoImages is kept only when true", () => {
   assert.equal(sanitizeNpcGenerateInput({ autoImages: true }).autoImages, true);
   assert.equal(sanitizeNpcGenerateInput({ autoImages: "yes" }).autoImages, undefined);
+});
+
+test("natural attacks and armour keep their keywords; natural armour always has Durability", () => {
+  const out = normalizeNpcGenerateReply(
+    {
+      questions: [],
+      npcs: [
+        draft({
+          attacks: [
+            { source: "natural", gearId: null, name: "Arc Spines", useDC: 8, damage: 2, range: "Very Near", damageType: "Energy", keywords: ["Stun (1)", " stun (1) ", ""], notes: null },
+          ],
+          armour: [{ source: "natural", gearId: null, name: "Slick Hide", protection: 1, durability: null, keywords: ["Resistance (Energy 1)"], notes: null }],
+        }),
+      ],
+    },
+    sanitizeNpcGenerateInput({}),
+    opts
+  );
+  if (out.kind !== "npcs") return assert.fail("expected npcs");
+  const { record, notes } = out.npcs[0];
+  assert.deepEqual(record.attacks![0].keywords, ["Stun (1)"]);
+  assert.equal(record.attacks![0].damageType, "Energy");
+  assert.equal(record.armour![0].durability, 1);
+  assert.deepEqual(record.armour![0].keywords, ["Resistance (Energy 1)"]);
+  assert.ok(notes.some((x) => x.includes("Durability set to 1")));
+});
+
+const chapterPath = (name: string) => new URL(`../../rules-api/public/rules-api/latest/chapters/${name}`, import.meta.url);
+test("keyword tables, damage types and the world come from the published rules", { skip: !existsSync(chapterPath("equipment-gear.json")) }, () => {
+  const read = (name: string) => JSON.parse(readFileSync(chapterPath(name), "utf8"));
+  const rules = extractNpcGearRules(read("equipment-gear.json"), read("combat.json"));
+  assert.ok(rules.weaponKeywords.some((k) => k.name === "Piercing (X)" && k.effect.includes("armor")));
+  assert.ok(rules.armourKeywords.some((k) => k.name.startsWith("Frontal Shielding")));
+  assert.ok(rules.damageTypes.some((d) => d.name === "Energy" && d.effect.includes("robots")));
+  assert.ok(!rules.damageTypes.some((d) => d.name === "Type"));
+  const world = rulesChapterText(read("the-world.json"));
+  assert.match(world, /### The Halcyon Empire/);
+  assert.ok(world.length > 5000 && world.length <= 20002);
+
+  const prompt = buildNpcGeneratePrompt(sanitizeNpcGenerateInput({}), {
+    tables: { specials: [], tactics: [], unsettling: [], lesser: [], greater: [] },
+    gear: { weapons: [{ id: "shotgun", name: "Shotgun", useDC: 8, damage: 3, range: "Near", keywords: ["Point Blank (2)"] }], armour: gear.armour },
+    gearRules: rules,
+    world,
+  });
+  assert.match(prompt, /## Weapon keywords\n- Piercing \(X\)/);
+  assert.match(prompt, /## Armour keywords/);
+  assert.match(prompt, /## Damage types\n/);
+  assert.match(prompt, /## The world/);
+  assert.match(prompt, /shotgun: Shotgun \(.*; Point Blank \(2\)\)/);
+  assert.match(prompt, /Durability of at least 1/);
 });

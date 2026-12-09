@@ -99,3 +99,72 @@ export const NPC_SPECIAL_KIND_TABLE: Record<NpcSpecialKind, keyof NpcRuleTables>
   lesser: "lesser",
   greater: "greater",
 };
+
+// ---- Gear rules and the setting, for AI-written NPCs ------------------------------------
+
+export const NPC_GEAR_CHAPTER_ASSET = "chapters/equipment-gear.json";
+export const NPC_COMBAT_CHAPTER_ASSET = "chapters/combat.json";
+export const NPC_WORLD_CHAPTER_ASSET = "chapters/the-world.json";
+
+export type NpcNamedRule = { name: string; effect: string };
+
+export type NpcGearRules = {
+  weaponKeywords: NpcNamedRule[];
+  armourKeywords: NpcNamedRule[];
+  /** "effect" is the type's special effect ("" for none), plus what it covers. */
+  damageTypes: Array<NpcNamedRule & { description: string }>;
+};
+
+/** Finds the table whose title row (first cell) reads `title`, anywhere in the chapter. */
+function findTitledTable(chapter: RulesSection, title: string): RulesCell[][] | null {
+  for (const block of chapter.content ?? []) {
+    if (block.type === "table" && block.rows?.length && rulesCellText(block.rows[0][0]).toLowerCase() === title.toLowerCase()) {
+      return block.rows;
+    }
+  }
+  for (const child of chapter.sections ?? []) {
+    const found = findTitledTable(child, title);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * The weapon and armour keyword tables (Equipment & Gear chapter) and the damage types
+ * (Combat chapter), so generated NPCs reuse the game's own keywords.
+ */
+export function extractNpcGearRules(gearChapter: RulesSection, combatChapter: RulesSection): NpcGearRules {
+  const named = (rows: RulesCell[][] | null) =>
+    (rows ?? []).slice(1).flatMap((row) => {
+      const name = rulesCellText(row[0]);
+      const effect = rulesCellText(row[1]).replace(/\s+/g, " ");
+      return name ? [{ name, effect }] : [];
+    });
+  const damageTypes = (findTitledTable(combatChapter, "Damage Types") ?? []).slice(1).flatMap((row) => {
+    const name = rulesCellText(row[0]);
+    if (!name || name.toLowerCase() === "type") return [];
+    const effect = rulesCellText(row[1]).replace(/\s+/g, " ");
+    return [{ name, effect: effect === "-" ? "" : effect, description: rulesCellText(row[2]).replace(/\s+/g, " ") }];
+  });
+  return {
+    weaponKeywords: named(findTitledTable(gearChapter, "Weapon keywords")),
+    armourKeywords: named(findTitledTable(gearChapter, "Armour keywords")),
+    damageTypes,
+  };
+}
+
+/** A chapter as plain text: "### Section" headings, paragraphs and list items; at most `maxChars`. */
+export function rulesChapterText(chapter: RulesSection, maxChars = 20000): string {
+  const lines: string[] = [];
+  const walk = (section: RulesSection, depth: number) => {
+    if (depth > 0 && section.title?.trim()) lines.push(`${"#".repeat(Math.min(depth + 2, 5))} ${section.title.trim()}`);
+    for (const block of section.content ?? []) {
+      if (block.type === "paragraph" && block.text?.trim()) lines.push(block.text.trim());
+      if (block.type === "list") for (const item of block.items ?? []) if (item.text?.trim()) lines.push(`- ${item.text.trim()}`);
+    }
+    for (const child of section.sections ?? []) walk(child, depth + 1);
+  };
+  walk(chapter, 0);
+  const text = lines.join("\n");
+  return text.length > maxChars ? `${text.slice(0, maxChars).replace(/\s+\S*$/, "")} …` : text;
+}
