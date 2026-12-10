@@ -18,3 +18,4 @@ export * from "./nanomancy";
 export * from "./empathy";
 export * from "./npcGenerate";
 export * from "./lootTable";
+export * from "./encounter";

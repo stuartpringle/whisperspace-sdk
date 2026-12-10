@@ -47,6 +47,7 @@ All clients (builder, API) should validate or align with this schema.
   - `nanomancy.knownEffects`: `string[]`
   - `nanomancy.preferredND`: `number`
   - `nanomancy.customEffects`: homebrew `NanomancyEffect` copies (count toward known effects; `nanomancyEffectFromEntry` turns a homebrew entry into one)
+- Encounters (`src/encounter.ts`): `Encounter` (NPC groups with record snapshots, embedded loot table, ambush preset), `encounterFromEntry`/`encounterToEntry`, `encounterSummary`, `encounterSize`
 - Loot tables (`src/lootTable.ts`): `LootTable` rows (gear by official ref or carried homebrew, or credits; weight; min..max), `lootTableFromEntry`, `lootTableChances`, `rollLootTable`
 - Empathy: `empathy.abilities`: homebrew `CustomEmpathicAbility` copies the character added (opt-in per path; `path` is the path key, e.g. `reader`, or a homebrew path's name from its "Empath: <Path>" feat, see `empathPathKeyForFeat`; `empathicAbilityFromEntry`)
 - Character organization tags:

@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { encounterFromEntry, encounterSize, encounterSummary, encounterToEntry } from "../src/encounter";
+
+const guard = JSON.parse(readFileSync(new URL("../fixtures/npc-record.station-guard.json", import.meta.url), "utf8"));
+
+test("encounterFromEntry reads groups, loot and ambush, and repairs empty competencies", () => {
+  const e = encounterFromEntry({
+    name: "Dock ambush",
+    groups: [
+      { npc: { id: "g", record: { ...guard, competencies: [] } }, count: 3, hidden: true },
+      { npc: { id: "b", record: { ...guard, name: "Boss", tier: 3 } }, count: 99 },
+      { npc: { id: "bad" } },
+    ],
+    loot: { name: "Crate", rolls: 2, rows: [{ type: "credits", weight: 1, min: 10, max: 20 }] },
+    ambush: { ambushers: "npc", severity: 9 },
+  });
+  assert.equal(e.groups.length, 2);
+  assert.deepEqual(e.groups[0].npc.record.competencies, {});
+  assert.equal(e.groups[0].hidden, true);
+  assert.equal(e.groups[1].count, 16);
+  assert.equal(e.loot?.rows.length, 1);
+  assert.deepEqual(e.ambush, { ambushers: "npc" });
+  assert.equal(encounterSummary(e), `3 × ${guard.name}, 16 × Boss`);
+  assert.deepEqual(encounterSize(e), { npcs: 19, maxTier: 3 });
+});
+
+test("encounterToEntry round-trips", () => {
+  const e = encounterFromEntry({ name: "X", groups: [{ npc: { id: "g", record: guard }, count: 2 }], ambush: { ambushers: "pc", severity: 2 } });
+  assert.deepEqual(encounterFromEntry(encounterToEntry(e)), e);
+});
