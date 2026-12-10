@@ -167,10 +167,33 @@ export type HomebrewItem = {
   lists?: Array<{ id: string; name: string }>;
   /** Hidden from the community by a moderator (private until an admin restores it). */
   hidden?: boolean;
+  /** Set by withMyVersions: this is your version of that entry (which it replaces). */
+  versionOf?: { id: string; name: string; author: string | null };
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
 };
+
+/**
+ * "My version": your copy of an entry you can also see (in a list you follow, later a module)
+ * replaces it. The original drops out, and your version takes its place in those lists (it keeps
+ * the original's list memberships) and says what it's a version of. Delete yours and the original
+ * is back; reset it to copy the original's current entry over yours.
+ */
+export function withMyVersions(items: HomebrewItem[]): HomebrewItem[] {
+  // An entry can come twice (your lists, the community feed): keep the one that knows its lists.
+  const byId = new Map<string, HomebrewItem>();
+  for (const i of items) if (!byId.has(i.id) || (i.lists?.length && !byId.get(i.id)!.lists?.length)) byId.set(i.id, i);
+  const replaced = new Set(items.filter((i) => i.owned && i.sourceId && byId.has(i.sourceId) && !byId.get(i.sourceId)!.owned).map((i) => i.sourceId!));
+  return items
+    .filter((i) => !replaced.has(i.id))
+    .map((i) => {
+      const original = i.owned && i.sourceId && replaced.has(i.sourceId) ? byId.get(i.sourceId)! : null;
+      if (!original) return i;
+      const lists = [...(i.lists ?? []), ...(original.lists ?? []).filter((l) => !(i.lists ?? []).some((m) => m.id === l.id))];
+      return { ...i, ...(lists.length ? { lists } : {}), versionOf: { id: original.id, name: original.name, author: original.author } };
+    });
+}
 
 export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility };
 
