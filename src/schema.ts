@@ -127,6 +127,53 @@ export const CharacterRecordV1Schema = {
         primaryField: { type: "string", enum: ["burner", "physic", "kinetic"] },
         knownEffects: { type: "array", items: { type: "string" } },
         preferredND: { type: "number" },
+        customEffects: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "name"],
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+              field: { type: "string", enum: ["burner", "physic", "kinetic"] },
+              // A number, "9-nd" or "counter".
+              dc: {},
+              range: { type: "string" },
+              stressBase: { type: "number" },
+              stressPerAction: { type: "number" },
+              actionMin: { type: "number" },
+              actionMax: { type: "number" },
+              actionLabel: { type: "string" },
+              summary: { type: "string" },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+    empathy: {
+      type: "object",
+      properties: {
+        abilities: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "name", "path"],
+            properties: {
+              id: { type: "string" },
+              name: { type: "string" },
+              path: { type: "string" },
+              dc: { type: "string" },
+              range: { type: "string" },
+              actionMin: { type: "number" },
+              actionMax: { type: "number" },
+              actionLabel: { type: "string" },
+              text: { type: "string" },
+            },
+            additionalProperties: false,
+          },
+        },
       },
       additionalProperties: false,
     },

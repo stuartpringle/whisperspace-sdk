@@ -46,6 +46,8 @@ All clients (builder, API) should validate or align with this schema.
   - `nanomancy.primaryField`: `"burner" | "physic" | "kinetic"`
   - `nanomancy.knownEffects`: `string[]`
   - `nanomancy.preferredND`: `number`
+  - `nanomancy.customEffects`: homebrew `NanomancyEffect` copies (count toward known effects; `nanomancyEffectFromEntry` turns a homebrew entry into one)
+- Empathy: `empathy.abilities`: homebrew `CustomEmpathicAbility` copies the character added (opt-in per path; `path` is the path key, e.g. `reader`, or a homebrew path's name from its "Empath: <Path>" feat, see `empathPathKeyForFeat`; `empathicAbilityFromEntry`)
 - Character organization tags:
   - `tags: string[]` (optional)
   - Intended for cross-device list/group organization (for example campaign or NPC labels).

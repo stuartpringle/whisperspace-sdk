@@ -163,3 +163,35 @@ export function withNpcNanomancy(
   const mental = Math.max(record.competencies.mental ?? 0, top);
   return { competencies: { ...record.competencies, mental }, specials };
 }
+
+const asNumber = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback);
+const asText = (v: unknown, fallback = "") => (typeof v === "string" && v.trim() ? v.trim() : fallback);
+
+/** "2", "1 to 3": how the rules write an action range. */
+export const actionRangeLabel = (min: number, max: number) => (min === max ? String(min) : `${min} to ${max}`);
+
+/**
+ * A homebrew nanomantic effect (character API `kind: "nanomancy"`, dc as text) as a NanomancyEffect.
+ * `id` should never clash with official ids (the builder and sheet use "hb-<homebrew id>").
+ */
+export function nanomancyEffectFromEntry(id: string, entry: Record<string, unknown>): NanomancyEffect {
+  const rawDc = asText(entry.dc).toLowerCase();
+  const dc: NanomancyEffect["dc"] = rawDc === "9-nd" || rawDc === "counter" ? rawDc : asNumber(rawDc, 8);
+  const field = NANOMANCY_FIELDS.find((f) => f === entry.field) ?? "burner";
+  const range = NANOMANCY_RANGE_BANDS.find((r) => r.toLowerCase() === asText(entry.range).toLowerCase()) ?? "Near";
+  const actionMin = asNumber(entry.actionMin, 1);
+  const actionMax = Math.max(actionMin, asNumber(entry.actionMax, actionMin));
+  return {
+    id,
+    name: asText(entry.name, "Homebrew effect"),
+    field,
+    dc,
+    range,
+    stressBase: asNumber(entry.stressBase, 0),
+    stressPerAction: asNumber(entry.stressPerAction, 0),
+    actionMin,
+    actionMax,
+    actionLabel: asText(entry.actionLabel, actionRangeLabel(actionMin, actionMax)),
+    summary: asText(entry.summary),
+  };
+}

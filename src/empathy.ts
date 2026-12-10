@@ -17,6 +17,19 @@ export function empathPathForFeat(name?: string): EmpathPath | undefined {
   return EMPATH_PATHS.find((path) => path === key);
 }
 
+/**
+ * The path any Empath feat unlocks, by name, lowercased: "Empath: Reader" -> "reader", and a
+ * homebrew path's feat "Empath: Shade" -> "shade". Homebrew paths are made as such feats.
+ */
+export function empathPathKeyForFeat(name?: string): string | undefined {
+  const match = String(name ?? "").trim().match(/^empath\s*:\s*(.+)$/i);
+  if (match) return match[1].trim().toLowerCase();
+  return empathPathForFeat(name);
+}
+
+/** "Shade" from "shade" (official paths: "Reader"). */
+export const empathPathKeyLabel = (key: string) => key.replace(/\b\w/g, (c) => c.toUpperCase());
+
 /** "Roll 1d12 + SOC (DC determined by the Empathic Ability being used)." */
 export const EMPATHY_CHECK = "1d12 + SOC";
 
@@ -45,6 +58,9 @@ const ability = (
   [actionMin, actionMax, actionLabel]: [number, number, string],
   text: string
 ): EmpathicAbility => ({ id, name, path, dc, range, actionMin, actionMax, actionLabel, text });
+
+/** A homebrew empathic ability on a character: any path, official or homebrew (by path key). */
+export type CustomEmpathicAbility = Omit<EmpathicAbility, "path"> & { path: string };
 
 export const EMPATHIC_ABILITIES: EmpathicAbility[] = [
   ability("emotional-attunement", "Emotional Attunement", "reader", "8 + stress", "Very Near", [2, 2, "2"],
@@ -107,4 +123,23 @@ export function withNpcEmpathy(record: NpcRecordV1, path: EmpathPath): Pick<NpcR
   }
   const top = NPC_TIER_RULES[record.tier].competencies[0]?.rating ?? 1;
   return { competencies: { ...record.competencies, social: Math.max(record.competencies.social ?? 0, top) }, specials };
+}
+
+/** A homebrew empathic ability (character API `kind: "empathy"`) as a CustomEmpathicAbility. */
+export function empathicAbilityFromEntry(id: string, entry: Record<string, unknown>): CustomEmpathicAbility {
+  const text = (v: unknown, fallback = "") => (typeof v === "string" && v.trim() ? v.trim() : fallback);
+  const n = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+  const actionMin = n(entry.actionMin, 1);
+  const actionMax = Math.max(actionMin, n(entry.actionMax, actionMin));
+  return {
+    id,
+    name: text(entry.name, "Homebrew ability"),
+    path: text(entry.path, "reader").toLowerCase(),
+    dc: text(entry.dc, "-"),
+    range: text(entry.range, "-"),
+    actionMin,
+    actionMax,
+    actionLabel: text(entry.actionLabel, actionMax === 0 ? "-" : actionMin === actionMax ? String(actionMin) : `${actionMin} to ${actionMax}`),
+    text: text(entry.text),
+  };
 }

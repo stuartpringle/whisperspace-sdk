@@ -121,8 +121,17 @@ export type CharacterRecordAttributeKey =
 
 export type NanomancyState = {
   primaryField?: "burner" | "physic" | "kinetic";
+  /** Official effect ids. */
   knownEffects?: string[];
   preferredND?: number;
+  /** Homebrew effects the character knows, kept as full copies (they count toward known effects too). */
+  customEffects?: import("./nanomancy").NanomancyEffect[];
+};
+
+/** Empathy beyond what the Empath feats grant: homebrew abilities, kept as full copies (opt-in per path). */
+export type EmpathyState = {
+  /** `path` is the path's name ("reader", or a homebrew path's name from its "Empath: <Path>" feat). */
+  abilities?: import("./empathy").CustomEmpathicAbility[];
 };
 
 export type CharacterRecordV1 = {
@@ -142,6 +151,7 @@ export type CharacterRecordV1 = {
   armours?: Armor[];
   equippedArmourId?: string;
   nanomancy?: NanomancyState;
+  empathy?: EmpathyState;
   inventory?: InventoryItem[];
   credits?: number;
   feats?: Feat[];

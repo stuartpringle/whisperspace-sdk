@@ -136,7 +136,7 @@ export type CommunityNpcList = {
 };
 
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
-export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat";
+export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy";
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
 export type HomebrewEntry = {

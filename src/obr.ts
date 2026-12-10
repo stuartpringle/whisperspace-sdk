@@ -61,11 +61,8 @@ export type ObrSheetRecordLike = {
   armor?: Record<string, unknown>;
   armours?: Array<Record<string, unknown>>;
   equippedArmourId?: string;
-  nanomancy?: {
-    primaryField?: "burner" | "physic" | "kinetic";
-    knownEffects?: string[];
-    preferredND?: number;
-  };
+  nanomancy?: import("./types").NanomancyState;
+  empathy?: import("./types").EmpathyState;
   inventory?: Array<Record<string, unknown>>;
   credits?: number;
   feats?: Array<Record<string, unknown>>;
@@ -145,8 +142,10 @@ export function toCharacterRecordV1FromObrSheet(
           primaryField: sheet.nanomancy.primaryField,
           knownEffects: [...new Set(sheet.nanomancy.knownEffects ?? [])],
           preferredND: sheet.nanomancy.preferredND,
+          ...(sheet.nanomancy.customEffects?.length ? { customEffects: sheet.nanomancy.customEffects } : {}),
         }
       : undefined,
+    empathy: sheet.empathy?.abilities?.length ? { abilities: sheet.empathy.abilities } : undefined,
     inventory: (sheet.inventory ?? []).map((item) => {
       const { gameplayEffects: _ignoredGameplayEffects, ...rest } = item as any;
       return rest as any;

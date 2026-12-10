@@ -74,6 +74,17 @@ export function normalizeImportedCharacterRecord(raw: unknown): CharacterRecordV
               ? obj.nanomancy.knownEffects.filter((value: unknown) => typeof value === "string" && value.trim())
               : [],
             preferredND: Number.isFinite(obj.nanomancy.preferredND) ? Number(obj.nanomancy.preferredND) : undefined,
+            customEffects: Array.isArray(obj.nanomancy.customEffects) && obj.nanomancy.customEffects.length
+              ? obj.nanomancy.customEffects.filter((e: any) => e && typeof e === "object" && typeof e.id === "string" && typeof e.name === "string")
+              : undefined,
+          }
+        : undefined,
+    empathy:
+      obj.empathy && typeof obj.empathy === "object" && Array.isArray(obj.empathy.abilities) && obj.empathy.abilities.length
+        ? {
+            abilities: obj.empathy.abilities.filter(
+              (a: any) => a && typeof a === "object" && typeof a.id === "string" && typeof a.name === "string" && typeof a.path === "string"
+            ),
           }
         : undefined,
     inventory: Array.isArray(obj.inventory) ? obj.inventory : [],
