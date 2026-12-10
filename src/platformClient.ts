@@ -136,12 +136,13 @@ export type CommunityNpcList = {
 };
 
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
-export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy";
+export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "pregen";
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
 export type HomebrewEntry = {
   name: string;
-  [field: string]: string | number | string[] | undefined;
+  /** Rules-data fields; a pregen's `character` is a whole CharacterRecordV1 snapshot. */
+  [field: string]: string | number | string[] | Record<string, unknown> | undefined;
 };
 
 export type HomebrewVisibility = "private" | "public" | "official";
