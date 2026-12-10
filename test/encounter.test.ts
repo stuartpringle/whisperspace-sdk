@@ -35,12 +35,14 @@ import { withMyVersions, type HomebrewItem } from "../src/platformClient";
 
 test("withMyVersions: your copy replaces the original and takes its lists", () => {
   const base = { kind: "item", entry: { name: "X" }, description: null, visibility: "public", editable: false, createdAt: "", updatedAt: "", publishedAt: null } as const;
-  const original = { ...base, id: "o", name: "Crate", author: "Sela", owned: false, sourceId: null, lists: [{ id: "L", name: "Docks" }] } as HomebrewItem;
-  const mine = { ...base, id: "m", name: "Crate", author: null, owned: true, editable: true, sourceId: "o", visibility: "private" } as HomebrewItem;
+  const original = { ...base, id: "o", name: "Crate", author: "Sela", owned: false, sourceId: null, lists: [{ id: "L", name: "Docks" }], updatedAt: "2026-12-01T00:00:00Z" } as HomebrewItem;
+  const mine = { ...base, id: "m", name: "Crate", author: null, owned: true, editable: true, sourceId: "o", visibility: "private", createdAt: "2026-12-05T00:00:00Z" } as HomebrewItem;
   const other = { ...base, id: "x", name: "Other", author: null, owned: true, sourceId: "gone" } as HomebrewItem;
   const out = withMyVersions([original, mine, other]);
   assert.deepEqual(out.map((i) => i.id), ["m", "x"]);
   assert.deepEqual(out[0].lists, [{ id: "L", name: "Docks" }]);
-  assert.deepEqual(out[0].versionOf, { id: "o", name: "Crate", author: "Sela" });
+  assert.deepEqual(out[0].versionOf, { id: "o", name: "Crate", author: "Sela", updated: false });
+  const later = withMyVersions([{ ...original, updatedAt: "2026-12-09T00:00:00Z" }, mine]);
+  assert.equal(later[0].versionOf?.updated, true, "the original changed after mine was made");
   assert.equal(out[1].versionOf, undefined, "a copy whose original you can't see is just yours");
 });

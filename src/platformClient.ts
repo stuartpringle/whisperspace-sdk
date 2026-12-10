@@ -167,8 +167,8 @@ export type HomebrewItem = {
   lists?: Array<{ id: string; name: string }>;
   /** Hidden from the community by a moderator (private until an admin restores it). */
   hidden?: boolean;
-  /** Set by withMyVersions: this is your version of that entry (which it replaces). */
-  versionOf?: { id: string; name: string; author: string | null };
+  /** Set by withMyVersions: this is your version of that entry (which it replaces); updated: the original changed after you made yours. */
+  versionOf?: { id: string; name: string; author: string | null; updated: boolean };
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
@@ -177,8 +177,8 @@ export type HomebrewItem = {
 /**
  * "My version": your copy of an entry you can also see (in a list you follow, later a module)
  * replaces it. The original drops out, and your version takes its place in those lists (it keeps
- * the original's list memberships) and says what it's a version of. Delete yours and the original
- * is back; reset it to copy the original's current entry over yours.
+ * the original's list memberships) and says what it's a version of, and whether the original has
+ * changed since yours was made. Discard (delete) yours and the live original is back, updates included.
  */
 export function withMyVersions(items: HomebrewItem[]): HomebrewItem[] {
   // An entry can come twice (your lists, the community feed): keep the one that knows its lists.
@@ -191,7 +191,7 @@ export function withMyVersions(items: HomebrewItem[]): HomebrewItem[] {
       const original = i.owned && i.sourceId && replaced.has(i.sourceId) ? byId.get(i.sourceId)! : null;
       if (!original) return i;
       const lists = [...(i.lists ?? []), ...(original.lists ?? []).filter((l) => !(i.lists ?? []).some((m) => m.id === l.id))];
-      return { ...i, ...(lists.length ? { lists } : {}), versionOf: { id: original.id, name: original.name, author: original.author } };
+      return { ...i, ...(lists.length ? { lists } : {}), versionOf: { id: original.id, name: original.name, author: original.author, updated: Date.parse(original.updatedAt) > Date.parse(i.createdAt) } };
     });
 }
 
