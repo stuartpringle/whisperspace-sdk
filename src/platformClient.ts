@@ -136,7 +136,7 @@ export type CommunityNpcList = {
 };
 
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
-export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "pregen" | "loottable" | "encounter";
+export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "pregen" | "loottable" | "encounter" | "handout";
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
 export type HomebrewEntry = {
@@ -496,6 +496,8 @@ export type PlatformClient = {
   deleteHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** A private copy of a public (or official) entry, yours to change. */
   copyHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  /** Upload a picture for a homebrew entry (a handout): returns its URL for the entry's image field. */
+  uploadHomebrewMedia: (image: Blob, csrfToken?: string) => Promise<NpcResult<{ url: string }>>;
   /** Report a shared entry to the moderators (again: updates your report). Needs a session. */
   reportContent: (input: { type: ReportType; id: string; reason: ReportReason; note?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Admin: reported entries, newest first (open, or closed with their resolutions); openCount = entries waiting. */
@@ -1049,6 +1051,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     updateHomebrew: (id, input, csrfToken) => npcRequest("PUT", `homebrew/${encodeURIComponent(id)}`, { json: input, csrfToken }),
     deleteHomebrew: (id, csrfToken) => npcRequest("DELETE", `homebrew/${encodeURIComponent(id)}`, { csrfToken }),
     copyHomebrew: (id, csrfToken) => npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy`, { json: {}, csrfToken }),
+    uploadHomebrewMedia: (image, csrfToken) => npcRequest("POST", "homebrew/media", { body: image, csrfToken }),
     reportContent: (input, csrfToken) => npcRequest("POST", "reports", { json: input, csrfToken }),
     listReports: (options = {}) => {
       const query = new URLSearchParams();

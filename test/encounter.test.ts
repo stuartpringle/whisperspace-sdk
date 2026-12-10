@@ -46,3 +46,10 @@ test("withMyVersions: your copy replaces the original and takes its lists", () =
   assert.equal(later[0].versionOf?.updated, true, "the original changed after mine was made");
   assert.equal(out[1].versionOf, undefined, "a copy whose original you can't see is just yours");
 });
+
+import { handoutFromEntry } from "../src/handout";
+
+test("handoutFromEntry keeps text and https pictures only", () => {
+  assert.deepEqual(handoutFromEntry({ name: "Letter", text: "Hi", image: "https://x/npc-media/a.webp" }), { name: "Letter", text: "Hi", image: "https://x/npc-media/a.webp" });
+  assert.deepEqual(handoutFromEntry({ name: "", text: "  ", image: "javascript:alert(1)" }), { name: "Handout" });
+});

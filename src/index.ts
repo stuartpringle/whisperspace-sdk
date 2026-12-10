@@ -19,3 +19,4 @@ export * from "./empathy";
 export * from "./npcGenerate";
 export * from "./lootTable";
 export * from "./encounter";
+export * from "./handout";
