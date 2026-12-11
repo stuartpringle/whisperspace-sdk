@@ -53,3 +53,19 @@ test("handoutFromEntry keeps text and https pictures only", () => {
   assert.deepEqual(handoutFromEntry({ name: "Letter", text: "Hi", image: "https://x/npc-media/a.webp" }), { name: "Letter", text: "Hi", image: "https://x/npc-media/a.webp" });
   assert.deepEqual(handoutFromEntry({ name: "", text: "  ", image: "javascript:alert(1)" }), { name: "Handout" });
 });
+
+import { parseHandoutText, parseHandoutInline, redactHandoutText, renderHandoutText, handoutFont } from "../src/handoutText";
+
+test("handout text: blocks and inline marks", () => {
+  const blocks = parseHandoutText("# Notice\nBy order of **the Port** *Authority*.\nSecond line\n\n> said ||Vance||\n- one\n- two\n1. first\n---\n<b>x</b>");
+  assert.deepEqual(blocks.map((b) => b.type), ["h1", "p", "quote", "list", "list", "rule", "p"]);
+  assert.equal((blocks[1] as { lines: unknown[] }).lines.length, 2, "line breaks kept inside a paragraph");
+  assert.deepEqual(parseHandoutInline("a **b _c_** d"), [{ text: "a " }, { text: "b ", bold: true }, { text: "c", bold: true, italic: true }, { text: " d" }]);
+  assert.deepEqual(parseHandoutInline("snake_case_name stays"), [{ text: "snake_case_name stays" }]);
+  assert.equal(redactHandoutText("ask ||Vance|| now"), "ask ||█████|| now");
+  // Rendering never produces HTML from the text: tags come out as text.
+  const h = (tag: string, _p: unknown, ...c: unknown[]) => ({ tag, c });
+  const out = JSON.stringify(renderHandoutText(blocks, h));
+  assert.ok(out.includes('"<b>x</b>"') && out.includes('"tag":"blockquote"') && !out.includes("Vance"));
+  assert.equal(handoutFont("nope").id, "plain");
+});
