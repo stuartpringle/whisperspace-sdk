@@ -77,6 +77,10 @@ export type NpcSummary = NpcMeta & {
   /** How many others copied it or put it in a list. */
   uses?: number;
   updatedAt: string;
+  /** Absent from older APIs. */
+  createdAt?: string;
+  /** Set by withMyNpcVersions: your copy standing in for that NPC (see withMyVersions). */
+  versionOf?: MyVersionOf;
 };
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
 export type NpcResult<T> =
@@ -140,6 +144,8 @@ export type ModuleChanges = {
   sectionsChanged: boolean;
 };
 export type ModuleChangeItem = { type: "npc" | "homebrew"; id: string; name: string; kind?: HomebrewKind };
+/** Unpublished changes: since the latest version (null: none yet); skipped: private members a version leaves out; any: something to publish. */
+export type UnpublishedModuleChanges = ModuleChanges & { since: ModuleVersion | null; skipped: number; any: boolean };
 /**
  * Module fields of a list: the module as the viewer sees it (others than the owner: the version
  * they follow, else the latest), that version, and the latest. Browsing has only isModule.
@@ -220,11 +226,45 @@ export type HomebrewItem = {
   /** Hidden from the community by a moderator (private until an admin restores it). */
   hidden?: boolean;
   /** Set by withMyVersions: this is your version of that entry (which it replaces); updated: the original changed after you made yours. */
-  versionOf?: { id: string; name: string; author: string | null; updated: boolean };
+  versionOf?: MyVersionOf;
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
 };
+
+/** What "my version" replaces: the original's id, name and author; updated: it changed after yours was made. */
+export type MyVersionOf = { id: string; name: string; author: string | null; updated: boolean };
+
+type Versionable = { id: string; name: string; owned: boolean; author?: string | null; updatedAt: string };
+
+/**
+ * The "my version" rule for any kind of entry: your copy (sourceOf) of an entry that is also in
+ * `items`, and isn't yours, replaces it and says what it's a version of. `merge` adds fields the
+ * copy takes from the original (homebrew: its list memberships).
+ */
+function replaceWithMyVersions<T extends Versionable>(
+  items: T[],
+  sourceOf: (item: T) => string | null | undefined,
+  madeAt: (item: T) => string | undefined,
+  merge: (mine: T, original: T) => Partial<T> = () => ({})
+): Array<T & { versionOf?: MyVersionOf }> {
+  const byId = new Map(items.map((i) => [i.id, i] as const));
+  const originalOf = (i: T) => {
+    const source = i.owned ? sourceOf(i) : null;
+    const original = source ? byId.get(source) : undefined;
+    return original && !original.owned ? original : null;
+  };
+  const replaced = new Set(items.map((i) => originalOf(i)?.id).filter(Boolean));
+  return items
+    .filter((i) => !replaced.has(i.id))
+    .map((i) => {
+      const original = originalOf(i);
+      if (!original) return i;
+      const made = Date.parse(madeAt(i) ?? i.updatedAt);
+      const versionOf: MyVersionOf = { id: original.id, name: original.name, author: original.author ?? null, updated: Date.parse(original.updatedAt) > made };
+      return { ...i, ...merge(i, original), versionOf };
+    });
+}
 
 /**
  * "My version": your copy of an entry you can also see (in a list you follow, later a module)
@@ -236,15 +276,25 @@ export function withMyVersions(items: HomebrewItem[]): HomebrewItem[] {
   // An entry can come twice (your lists, the community feed): keep the one that knows its lists.
   const byId = new Map<string, HomebrewItem>();
   for (const i of items) if (!byId.has(i.id) || (i.lists?.length && !byId.get(i.id)!.lists?.length)) byId.set(i.id, i);
-  const replaced = new Set(items.filter((i) => i.owned && i.sourceId && byId.has(i.sourceId) && !byId.get(i.sourceId)!.owned).map((i) => i.sourceId!));
-  return items
-    .filter((i) => !replaced.has(i.id))
-    .map((i) => {
-      const original = i.owned && i.sourceId && replaced.has(i.sourceId) ? byId.get(i.sourceId)! : null;
-      if (!original) return i;
-      const lists = [...(i.lists ?? []), ...(original.lists ?? []).filter((l) => !(i.lists ?? []).some((m) => m.id === l.id))];
-      return { ...i, ...(lists.length ? { lists } : {}), versionOf: { id: original.id, name: original.name, author: original.author, updated: Date.parse(original.updatedAt) > Date.parse(i.createdAt) } };
-    });
+  return replaceWithMyVersions(items, (i) => i.sourceId, (i) => i.createdAt, (mine, original) => {
+    const from = byId.get(original.id) ?? original;
+    const lists = [...(mine.lists ?? []), ...(from.lists ?? []).filter((l) => !(mine.lists ?? []).some((m) => m.id === l.id))];
+    return lists.length ? { lists } : {};
+  });
+}
+
+/**
+ * The same for NPCs: `listed` (a list's NPCs) with your own copies of them (`mine`, your NPCs)
+ * in their place. Your copies not standing in for anything listed are left out.
+ */
+export function withMyNpcVersions(listed: NpcSummary[], mine: NpcSummary[]): NpcSummary[] {
+  const listedIds = new Set(listed.map((n) => n.id));
+  const copies = mine.filter((m) => m.owned && m.sourceNpcId && listedIds.has(m.sourceNpcId) && !listedIds.has(m.id));
+  const merged = replaceWithMyVersions([...listed, ...copies], (n) => n.sourceNpcId, (n) => n.createdAt);
+  // Keep the list's order: each copy where its original was.
+  const at = new Map(listed.map((n, i) => [n.id, i] as const));
+  const pos = (n: NpcSummary) => at.get(n.versionOf?.id ?? n.id) ?? Number.MAX_SAFE_INTEGER;
+  return merged.sort((a, b) => pos(a) - pos(b));
 }
 
 export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility };
@@ -487,7 +537,8 @@ export type PlatformClient = {
   ) => Promise<ObrRoomBackupSaveResponse>;
   /** With `options.list`, the NPCs you can see in one of your lists or a public one (the scope is ignored). */
   listNpcs: (scope?: NpcListScope, options?: { list?: string }) => Promise<NpcResult<{ items: NpcSummary[] }>>;
-  getNpc: (id: string) => Promise<NpcResult<NpcEnvelope>>;
+  /** options.list: read it through that list (a followed module's version of it, when it has one). */
+  getNpc: (id: string, options?: { list?: string }) => Promise<NpcResult<NpcEnvelope>>;
   createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   updateNpc: (id: string, record: NpcRecordV1, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpc: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
@@ -545,6 +596,8 @@ export type PlatformClient = {
   getModuleVersions: (id: string) => Promise<NpcResult<{ items: ModuleVersion[]; current: string | null }>>;
   /** What changed between two versions (to: default the latest). */
   getModuleChanges: (id: string, from: string, to?: string) => Promise<NpcResult<ModuleChanges>>;
+  /** Your module's unpublished changes: what a version published now would change since the latest (owner). */
+  getUnpublishedModuleChanges: (id: string) => Promise<NpcResult<UnpublishedModuleChanges>>;
   unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /**
    * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's), "official",
@@ -1046,7 +1099,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       ),
     listNpcs: (scope = "default", options = {}) =>
       npcRequest("GET", options.list ? `npcs?list=${encodeURIComponent(options.list)}` : `npcs?scope=${scope}`),
-    getNpc: (id) => npcRequest("GET", npcPath(id)),
+    getNpc: (id, options = {}) => npcRequest("GET", npcPath(id, options.list ? `?list=${encodeURIComponent(options.list)}` : "")),
     createNpc: (record, options = {}) =>
       npcRequest("POST", npcWritePath("npcs", options.visibility), { json: record, csrfToken: options.csrfToken }),
     updateNpc: (id, record, options = {}) =>
@@ -1101,6 +1154,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
+    getUnpublishedModuleChanges: (id) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/changes`),
     getModuleVersions: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/versions`),
     getModuleChanges: (id, from, to) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(id)}/changes?${new URLSearchParams({ from, ...(to ? { to } : {}) })}`),
