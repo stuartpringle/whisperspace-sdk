@@ -264,4 +264,5 @@ export type ObrNpcTokenData = {
 };
 
 /** Shown to everyone: an NPC's portrait, or a handout (a picture and/or text). At least one of imageUrl and text. */
-export type ObrNpcRevealMessage = { name: string; imageUrl?: string; text?: string; font?: string };
+/** A portrait or handout the GM shows; to: the OBR player ids it's for (absent: everyone). */
+export type ObrNpcRevealMessage = { name: string; imageUrl?: string; text?: string; font?: string; to?: string[] };
