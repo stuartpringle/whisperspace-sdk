@@ -218,6 +218,12 @@ export type ObrNpcTokenData = {
   npcId: string;
   /** The linked bestiary NPC's updatedAt when the token last took its stats (spawn, link, restore). */
   bestiaryUpdatedAt?: string;
+  /**
+   * True while the token's stats are an untouched copy of the linked bestiary NPC: newer bestiary
+   * versions are taken automatically (wounds, Stress and conditions stay). Editing the token's stats
+   * sets it false; Restore bestiary version sets it true again. Missing = not followed.
+   */
+  followsBestiary?: boolean;
   /** Snapshot taken at spawn time, so tokens keep working if the NPC is edited or deleted. */
   record: NpcRecordV1;
   /** Wounds marked so far, per severity. */
