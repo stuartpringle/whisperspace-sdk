@@ -214,7 +214,10 @@ export type ObrNpcLoadout = {
 };
 
 export type ObrNpcTokenData = {
+  /** The bestiary NPC this token is linked to; "" for an NPC made on the token from scratch. */
   npcId: string;
+  /** The linked bestiary NPC's updatedAt when the token last took its stats (spawn, link, restore). */
+  bestiaryUpdatedAt?: string;
   /** Snapshot taken at spawn time, so tokens keep working if the NPC is edited or deleted. */
   record: NpcRecordV1;
   /** Wounds marked so far, per severity. */
