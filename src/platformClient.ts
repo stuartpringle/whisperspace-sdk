@@ -170,6 +170,26 @@ export type CommunityNpcList = {
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
 export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "pregen" | "loottable" | "encounter" | "handout";
 
+/** What each kind is called in the UI (builder and Owlbear). */
+export const HOMEBREW_KIND_LABEL: Record<HomebrewKind, string> = {
+  weapon: "Weapon", armour: "Armour", item: "Item", cyberware: "Cyberware", narcotic: "Narcotic", rig: "Hacking rig", software: "Software", feat: "Feat",
+  nanomancy: "Nanomantic effect", empathy: "Empathic ability", pregen: "Pregen", loottable: "Loot table", encounter: "Encounter", handout: "Handout",
+};
+
+/** "1–3", "2", or null. */
+export function rangeText(min?: number, max?: number, unit = ""): string | null {
+  if (min == null && max == null) return null;
+  if (min != null && max != null && min !== max) return `${min}–${max}${unit}`;
+  return `${min ?? max}${unit}`;
+}
+
+/** "Tier 1–3 · 3–5 players" */
+export function moduleFacts(module: { tierMin?: number; tierMax?: number; playersMin?: number; playersMax?: number }): string {
+  const tier = rangeText(module.tierMin, module.tierMax);
+  const players = rangeText(module.playersMin, module.playersMax);
+  return [tier ? `Tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
+}
+
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
 export type HomebrewEntry = {
   name: string;
