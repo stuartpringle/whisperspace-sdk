@@ -163,6 +163,34 @@ export function toCharacterRecordV1FromObrSheet(
   };
 }
 
+/**
+ * Push an Owlbear sheet onto the builder's current copy without losing what the sheet doesn't hold:
+ * the sheet's fields win (name, attributes, skills, stress, wounds, gear, credits, feats, notes…),
+ * everything else on the builder copy stays (background, motivation, tags, other fields), and gear or
+ * feats keep the builder's gameplay effects when the sheet's copy has none (matched by id, else name).
+ */
+export function mergeObrSheetIntoCharacterRecord(existing: CharacterRecordV1, fromSheet: CharacterRecordV1): CharacterRecordV1 {
+  const { background: _b, motivation: _m, createdAt: _c, id: _i, version: _v, ...sheetFields } = fromSheet;
+  const keepEffects = <T extends { id?: string; name?: string; gameplayEffects?: string[] }>(next: T[] | undefined, prev: T[] | undefined): T[] | undefined => {
+    if (!next || !prev?.length) return next;
+    return next.map((item) => {
+      if (item.gameplayEffects?.length) return item;
+      const match = prev.find((p) => (item.id && p.id === item.id) || (!item.id && p.name === item.name)) ?? prev.find((p) => p.name === item.name);
+      return match?.gameplayEffects?.length ? { ...item, gameplayEffects: match.gameplayEffects } : item;
+    });
+  };
+  const merged = { ...existing, ...sheetFields } as CharacterRecordV1;
+  merged.weapons = keepEffects(fromSheet.weapons as any, existing.weapons as any) as any;
+  merged.armours = keepEffects(fromSheet.armours as any, existing.armours as any) as any;
+  merged.inventory = keepEffects(fromSheet.inventory as any, existing.inventory as any) as any;
+  merged.feats = keepEffects(fromSheet.feats as any, existing.feats as any) as any;
+  if (merged.armour) {
+    const worn = (merged.armours ?? []).find((a: any) => a.id && a.id === (merged.armour as any).id);
+    if (worn) merged.armour = worn as any;
+  }
+  return merged;
+}
+
 // ---- GM extension: bestiary NPC tokens --------------------------------------
 
 export const OBR_GM_EXT_ID = "com.whisperspace.gm";
