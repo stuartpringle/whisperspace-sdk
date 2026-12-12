@@ -48,6 +48,7 @@ All clients (builder, API) should validate or align with this schema.
   - `nanomancy.preferredND`: `number`
   - `nanomancy.customEffects`: homebrew `NanomancyEffect` copies (count toward known effects; `nanomancyEffectFromEntry` turns a homebrew entry into one)
 - `withMyVersions(items)` (platform client): your copies replace the originals they came from (taking their list memberships; `versionOf` names the original and says whether it changed since)
+- Modules (platform client): `ModuleDetails` / `ModuleSection` / `ModuleVersion` / `ModuleChanges` on lists (`module`, `version`, `latestVersion`, `isModule`); `setListModule`, `publishModuleVersion`, `getModuleVersions`, `getModuleChanges`, `followList(id, csrf, versionId?)`, `copyHomebrew` / `copyNpc` with `{ list }` (copy from a module version)
 - Encounters (`src/encounter.ts`): `Encounter` (NPC groups with record snapshots, embedded loot table, ambush preset), `encounterFromEntry`/`encounterToEntry`, `encounterSummary`, `encounterSize`
 - Handouts (`src/handout.ts`): `Handout` (`name`, `text?`, `image?`, `font?`), `handoutFromEntry`, `HANDOUT_TEXT_MAX`; text formatting (`src/handoutText.ts`): `parseHandoutText` (Markdown subset to blocks, never HTML), `renderHandoutText(blocks, createElement)`, `redactHandoutText`, `HANDOUT_FONTS` / `handoutFont`, `HANDOUT_TEXT_CSS`
 - Loot tables (`src/lootTable.ts`): `LootTable` rows (gear by official ref or carried homebrew, or credits; weight; min..max), `lootTableFromEntry`, `lootTableChances`, `rollLootTable`

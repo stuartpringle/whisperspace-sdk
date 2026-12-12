@@ -116,8 +116,40 @@ export type NpcList = {
   hidden?: boolean;
   createdAt: string;
   updatedAt: string;
-};
+} & ModuleFields;
 export type NpcListVisibility = "private" | "public";
+
+/** A module's section (act, scene): notes and the members it uses. */
+export type ModuleSection = { id: string; title: string; notes?: string; items: Array<{ type: "npc" | "homebrew"; id: string }> };
+/** Module details on a list (modules.php). */
+export type ModuleDetails = {
+  cover?: string;
+  blurb?: string;
+  tierMin?: number;
+  tierMax?: number;
+  playersMin?: number;
+  playersMax?: number;
+  sections: ModuleSection[];
+};
+export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
+/** What changed between two versions of a module. */
+export type ModuleChanges = {
+  added: ModuleChangeItem[];
+  removed: ModuleChangeItem[];
+  changed: ModuleChangeItem[];
+  sectionsChanged: boolean;
+};
+export type ModuleChangeItem = { type: "npc" | "homebrew"; id: string; name: string; kind?: HomebrewKind };
+/**
+ * Module fields of a list: the module as the viewer sees it (others than the owner: the version
+ * they follow, else the latest), that version, and the latest. Browsing has only isModule.
+ */
+export type ModuleFields = {
+  module?: ModuleDetails | null;
+  version?: ModuleVersion | null;
+  latestVersion?: ModuleVersion | null;
+  isModule?: boolean;
+};
 /** A public list as anyone sees it (count = its public and official NPCs). */
 export type CommunityNpcList = {
   id: string;
@@ -133,7 +165,7 @@ export type CommunityNpcList = {
   following: boolean;
   publishedAt: string | null;
   updatedAt: string;
-};
+} & ModuleFields;
 
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
 export type HomebrewKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "pregen" | "loottable" | "encounter" | "handout";
@@ -439,7 +471,8 @@ export type PlatformClient = {
   createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   updateNpc: (id: string, record: NpcRecordV1, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpc: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
-  copyNpc: (id: string, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
+  /** options.list: copy the NPC as that module version has it (a list you follow). */
+  copyNpc: (id: string, csrfToken?: string, options?: { list?: string }) => Promise<NpcResult<NpcEnvelope>>;
   /** Tokens are cropped round with a ring frame unless `options.frame` is false (an already-finished token). */
   uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string, options?: { frame?: boolean }) => Promise<NpcResult<NpcEnvelope>>;
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
@@ -482,7 +515,16 @@ export type PlatformClient = {
   listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
   getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
-  followList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
+  followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Module details on your list (null: a plain list again). */
+  setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** Publish a version of your module. skipped: members left out (private). */
+  publishModuleVersion: (id: string, fields: { label?: string; changelog?: string }, csrfToken?: string) => Promise<NpcResult<{ version: ModuleVersion; skipped: number }>>;
+  /** A module's versions, and the one you see. */
+  getModuleVersions: (id: string) => Promise<NpcResult<{ items: ModuleVersion[]; current: string | null }>>;
+  /** What changed between two versions (to: default the latest). */
+  getModuleChanges: (id: string, from: string, to?: string) => Promise<NpcResult<ModuleChanges>>;
   unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /**
    * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's), "official",
@@ -495,7 +537,8 @@ export type PlatformClient = {
   updateHomebrew: (id: string, input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   deleteHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** A private copy of a public (or official) entry, yours to change. */
-  copyHomebrew: (id: string, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
+  /** options.list: copy the entry as that module version has it (a list you follow). */
+  copyHomebrew: (id: string, csrfToken?: string, options?: { list?: string }) => Promise<NpcResult<{ item: HomebrewItem }>>;
   /** Upload a picture for a homebrew entry (a handout): returns its URL for the entry's image field. */
   uploadHomebrewMedia: (image: Blob, csrfToken?: string) => Promise<NpcResult<{ url: string }>>;
   /** Report a shared entry to the moderators (again: updates your report). Needs a session. */
@@ -993,7 +1036,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         headers: options.ifUnmodifiedSince ? { "If-Unmodified-Since": options.ifUnmodifiedSince } : undefined,
       }),
     deleteNpc: (id, csrfToken) => npcRequest("DELETE", npcPath(id), { csrfToken }),
-    copyNpc: (id, csrfToken) => npcRequest("POST", npcPath(id, "/copy"), { csrfToken }),
+    copyNpc: (id, csrfToken, options = {}) => npcRequest("POST", npcPath(id, `/copy${options.list ? `?list=${encodeURIComponent(options.list)}` : ""}`), { csrfToken }),
     uploadNpcImage: (id, kind, image, csrfToken, options = {}) =>
       npcRequest("POST", npcPath(id, `/images/${kind}${options.frame === false ? "?frame=0" : ""}`), { body: image, csrfToken }),
     deleteNpcImage: (id, kind, csrfToken) => npcRequest("DELETE", npcPath(id, `/images/${kind}`), { csrfToken }),
@@ -1035,7 +1078,12 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       return npcRequest("GET", `community/lists${qs ? `?${qs}` : ""}`);
     },
     getCommunityList: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}`),
-    followList: (id, csrfToken) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: {}, csrfToken }),
+    followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
+    setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
+    publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
+    getModuleVersions: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/versions`),
+    getModuleChanges: (id, from, to) =>
+      npcRequest("GET", `community/lists/${encodeURIComponent(id)}/changes?${new URLSearchParams({ from, ...(to ? { to } : {}) })}`),
     unfollowList: (id, csrfToken) => npcRequest("DELETE", `community/lists/${encodeURIComponent(id)}/follow`, { csrfToken }),
     listHomebrew: (options = {}) => {
       const query = new URLSearchParams();
@@ -1050,7 +1098,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     createHomebrew: (input, csrfToken) => npcRequest("POST", "homebrew", { json: input, csrfToken }),
     updateHomebrew: (id, input, csrfToken) => npcRequest("PUT", `homebrew/${encodeURIComponent(id)}`, { json: input, csrfToken }),
     deleteHomebrew: (id, csrfToken) => npcRequest("DELETE", `homebrew/${encodeURIComponent(id)}`, { csrfToken }),
-    copyHomebrew: (id, csrfToken) => npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy`, { json: {}, csrfToken }),
+    copyHomebrew: (id, csrfToken, options = {}) =>
+      npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy${options.list ? `?list=${encodeURIComponent(options.list)}` : ""}`, { json: {}, csrfToken }),
     uploadHomebrewMedia: (image, csrfToken) => npcRequest("POST", "homebrew/media", { body: image, csrfToken }),
     reportContent: (input, csrfToken) => npcRequest("POST", "reports", { json: input, csrfToken }),
     listReports: (options = {}) => {
