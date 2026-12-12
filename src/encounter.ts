@@ -11,9 +11,12 @@ export type Encounter = {
   name: string;
   description?: string;
   groups: EncounterGroup[];
-  loot?: LootTable;
+  loot?: EncounterLoot;
   ambush?: EncounterAmbush;
 };
+
+/** The loot table an encounter carries whole, and the homebrew table it was taken from (absent: older encounters). */
+export type EncounterLoot = LootTable & { sourceId?: string };
 
 export const ENCOUNTER_MAX_GROUPS = 12;
 export const ENCOUNTER_MAX_COUNT = 16;
@@ -41,7 +44,9 @@ export function encounterFromEntry(entry: Record<string, unknown>): Encounter {
         ...(Number.isInteger(entry.ambush.severity) && Number(entry.ambush.severity) >= 1 && Number(entry.ambush.severity) <= 5 ? { severity: Number(entry.ambush.severity) } : {}),
       }
     : undefined;
-  const loot = isObject(entry.loot) ? lootTableFromEntry(entry.loot) : undefined;
+  const parsedLoot = isObject(entry.loot) ? lootTableFromEntry(entry.loot) : undefined;
+  const lootSourceId = isObject(entry.loot) && typeof entry.loot.sourceId === "string" ? entry.loot.sourceId : undefined;
+  const loot: EncounterLoot | undefined = parsedLoot ? { ...parsedLoot, ...(lootSourceId ? { sourceId: lootSourceId } : {}) } : undefined;
   return {
     name: typeof entry.name === "string" ? entry.name : "Encounter",
     ...(typeof entry.description === "string" && entry.description ? { description: entry.description } : {}),
@@ -57,7 +62,7 @@ export function encounterToEntry(e: Encounter): Record<string, unknown> {
     name: e.name,
     ...(e.description ? { description: e.description } : {}),
     groups: e.groups.map((g) => ({ npc: { id: g.npc.id, record: g.npc.record }, count: g.count, ...(g.hidden ? { hidden: true } : {}) })),
-    ...(e.loot ? { loot: { name: e.loot.name, rolls: e.loot.rolls, rows: e.loot.rows } } : {}),
+    ...(e.loot ? { loot: { name: e.loot.name, rolls: e.loot.rolls, rows: e.loot.rows, ...(e.loot.sourceId ? { sourceId: e.loot.sourceId } : {}) } } : {}),
     ...(e.ambush ? { ambush: e.ambush } : {}),
   };
 }
