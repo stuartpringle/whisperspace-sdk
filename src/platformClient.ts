@@ -25,7 +25,20 @@ export type PlatformClientOptions = {
     character?: RequestCredentials;
   };
   defaultHeaders?: Record<string, string>;
+  /**
+   * A session from the session link (startSessionLink/pollSessionLink), read on every request and
+   * sent to the character API as the X-WS-Session header, for places the session cookie can't reach
+   * (third-party iframes such as Owlbear Rodeo's).
+   */
+  sessionToken?: () => string | null | undefined;
 };
+
+/** The session link: a code to confirm at the builder, and the token to poll with. */
+export type SessionLinkStart = { code: string; pollToken: string; expiresAt: string };
+export type SessionLinkPoll =
+  | { status: "pending" }
+  | { status: "approved"; token: string; user: NonNullable<CharacterSession["user"]> }
+  | { status: "expired" | "gone" };
 
 export type CharacterSession = {
   /** displayName: the public name shared content is credited to (null until chosen). */
@@ -473,6 +486,12 @@ export type PlatformClient = {
   login: (email: string, password: string) => Promise<CharacterAuthResult>;
   signup: (email: string, password: string) => Promise<CharacterAuthResult>;
   logout: (csrfToken?: string) => Promise<{ ok: boolean }>;
+  /** Session link (sign in where the cookie can't reach): a code for the person to confirm at the builder. */
+  startSessionLink: () => Promise<SessionLinkStart>;
+  /** Approve a session link code (at the builder, signed in). */
+  approveSessionLink: (code: string, csrfToken?: string) => Promise<{ ok: boolean; status: number; error?: string; message?: string }>;
+  /** Poll a session link; approved: the session token to send from now on (sessionToken option). */
+  pollSessionLink: (pollToken: string) => Promise<SessionLinkPoll>;
   requestPasswordReset: (email: string) => Promise<CharacterPasswordActionResult>;
   resetPassword: (
     token: string,
@@ -695,8 +714,8 @@ async function readJsonSafe<T>(res: Response): Promise<T | {}> {
 }
 
 export function createPlatformClient(options: PlatformClientOptions = {}): PlatformClient {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  if (!fetchImpl) {
+  const rawFetch = options.fetchImpl ?? fetch;
+  if (!rawFetch) {
     throw new Error("No fetch implementation available for platform client");
   }
 
@@ -705,6 +724,18 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
   const characterApiBase = toCharacterApiBase(
     options.characterApiBase ?? CHARACTER_API_BASE
   );
+  // The session link's token goes to the character API only.
+  const sessionToken = options.sessionToken;
+  const fetchImpl: typeof fetch = sessionToken
+    ? (input, init = {}) => {
+        const token = sessionToken();
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (!token || !url.startsWith(trimTrailingSlash(characterApiBase))) return rawFetch(input, init);
+        const headers = new Headers(init.headers);
+        headers.set("X-WS-Session", token);
+        return rawFetch(input, { ...init, headers });
+      }
+    : rawFetch;
 
   const baseHeaders: Record<string, string> = {
     ...(options.defaultHeaders ?? {}),
@@ -889,6 +920,22 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         { email, password }
       );
       return result.payload as CharacterAuthResult;
+    },
+    startSessionLink: () => requestJson("POST", buildUrl(characterApiBase, "auth/link/start"), {}, undefined, requestCredentials.character),
+    approveSessionLink: async (code, csrfToken) => {
+      const result = await requestJsonAllowError<{ error?: string; message?: string }>(
+        "POST",
+        buildUrl(characterApiBase, "auth/link/approve"),
+        { code },
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
+      );
+      const payload = result.payload as { error?: string; message?: string };
+      return { ok: result.ok, status: result.status, error: payload.error, message: payload.message };
+    },
+    pollSessionLink: async (pollToken) => {
+      const result = await requestJsonAllowError<SessionLinkPoll>("POST", buildUrl(characterApiBase, "auth/link/poll"), { pollToken });
+      if (result.ok) return result.payload as SessionLinkPoll;
+      return { status: result.status === 410 ? "expired" : "gone" };
     },
     logout: async (csrfToken?: string) => {
       const result = await requestJsonAllowError(

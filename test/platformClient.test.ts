@@ -27,3 +27,19 @@ test("withMyVersions (homebrew) still merges list memberships", () => {
   assert.deepEqual(out[0].lists, [{ id: "L", name: "Dock" }]);
   assert.equal(out[0].versionOf?.updated, false);
 });
+
+test("sessionToken: sent as X-WS-Session to the character API only", async () => {
+  const { createPlatformClient } = await import("../src/platformClient");
+  const seen: Array<{ url: string; session: string | null }> = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push({ url: String(input), session: new Headers(init?.headers).get("X-WS-Session") });
+    return new Response(JSON.stringify({ user: null }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  let token: string | null = null;
+  const client = createPlatformClient({ fetchImpl, characterApiBase: "https://api.example/character-api", rulesApiBase: "https://rules.example", sessionToken: () => token });
+  await client.getAuthSession();
+  token = "abc";
+  await client.getAuthSession();
+  await client.getRulesJson().catch(() => null);
+  assert.deepEqual(seen.map((s) => s.session), [null, "abc", null]);
+});
