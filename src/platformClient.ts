@@ -94,6 +94,8 @@ export type NpcSummary = NpcMeta & {
   createdAt?: string;
   /** Set by withMyNpcVersions: your copy standing in for that NPC (see withMyVersions). */
   versionOf?: MyVersionOf;
+  /** An AI portrait or token is still queued or being drawn (your NPCs, or any for an admin). */
+  imagesPending?: boolean;
 };
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
 export type NpcResult<T> =
