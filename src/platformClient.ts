@@ -35,6 +35,20 @@ export type PlatformClientOptions = {
 
 /** The session link: a code to confirm at the builder, and the token to poll with. */
 export type SessionLinkStart = { code: string; pollToken: string; expiresAt: string };
+
+/**
+ * How the extension hands its session link code to the builder's confirm page. The code never goes
+ * in the page's address: there, anyone could send someone a link that connects the sender's
+ * Owlbear to that person's account. The page, opened by the extension, posts `ready` to its
+ * opener; the extension answers with `code`, and the page takes it only from `extensionOrigins`.
+ * Opened any other way, the page asks for the code shown in Owlbear.
+ */
+export const SESSION_LINK_HANDOFF = {
+  ready: "whisperspace-connect-ready",
+  code: "whisperspace-connect-code",
+  builderOrigin: "https://builder.whisperspace.com",
+  extensionOrigins: ["https://obr.whisperspace.com"] as readonly string[],
+} as const;
 export type SessionLinkPoll =
   | { status: "pending" }
   | { status: "approved"; token: string; user: NonNullable<CharacterSession["user"]> }
