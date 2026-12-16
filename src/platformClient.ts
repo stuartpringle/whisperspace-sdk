@@ -222,11 +222,11 @@ export function rangeText(min?: number, max?: number, unit = ""): string | null 
   return `${min ?? max}${unit}`;
 }
 
-/** "Tier 1–3 · 3–5 players" */
+/** "Enemy tier 1–3 · 3–5 players" (tiers are the NPCs', 0–5). */
 export function moduleFacts(module: { tierMin?: number; tierMax?: number; playersMin?: number; playersMax?: number }): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [tier ? `Tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
+  return [tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -636,6 +636,10 @@ export type PlatformClient = {
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Publish a version of your module. skipped: members left out (private). */
   publishModuleVersion: (id: string, fields: { label?: string; changelog?: string }, csrfToken?: string) => Promise<NpcResult<{ version: ModuleVersion; skipped: number }>>;
+  /** Relabel or reword one of your module's versions; the versions after. */
+  updateModuleVersion: (id: string, versionId: string, fields: { label?: string; changelog?: string | null }, csrfToken?: string) => Promise<NpcResult<{ items: ModuleVersion[] }>>;
+  /** Withdraw one of your module's versions (not the only one): its followers move to the latest. */
+  withdrawModuleVersion: (id: string, versionId: string, csrfToken?: string) => Promise<NpcResult<{ items: ModuleVersion[] }>>;
   /** A module's versions, and the one you see. */
   getModuleVersions: (id: string) => Promise<NpcResult<{ items: ModuleVersion[]; current: string | null }>>;
   /** What changed between two versions (to: default the latest). */
@@ -1244,6 +1248,10 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
     getUnpublishedModuleChanges: (id) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/changes`),
+    updateModuleVersion: (id, versionId, fields, csrfToken) =>
+      npcRequest("PATCH", `npc-lists/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`, { json: fields, csrfToken }),
+    withdrawModuleVersion: (id, versionId, csrfToken) =>
+      npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`, { csrfToken }),
     getModuleVersions: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/versions`),
     getModuleChanges: (id, from, to) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(id)}/changes?${new URLSearchParams({ from, ...(to ? { to } : {}) })}`),
