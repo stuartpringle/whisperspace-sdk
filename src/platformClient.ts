@@ -627,7 +627,8 @@ export type PlatformClient = {
   /** Sets your public display name (unique; `409 display_name_taken`). Sharing anything needs one. */
   setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
   /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
-  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  /** Public lists; type: only modules, or only plain lists. */
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
   getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
@@ -1238,6 +1239,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       const query = new URLSearchParams();
       if (options.q) query.set("q", options.q);
       if (options.sort) query.set("sort", options.sort);
+      if (options.type) query.set("type", options.type);
       if (options.limit != null) query.set("limit", String(options.limit));
       if (options.offset != null) query.set("offset", String(options.offset));
       const qs = query.toString();
