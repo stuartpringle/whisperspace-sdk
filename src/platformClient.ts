@@ -644,6 +644,8 @@ export type PlatformClient = {
   copyHomebrew: (id: string, csrfToken?: string, options?: { list?: string }) => Promise<NpcResult<{ item: HomebrewItem }>>;
   /** Upload a picture for a homebrew entry (a handout): returns its URL for the entry's image field. */
   uploadHomebrewMedia: (image: Blob, csrfToken?: string) => Promise<NpcResult<{ url: string }>>;
+  /** The same, for a picture the API downloads itself: only from Owlbear Rodeo's image CDN (a handout picked from the Owlbear library). */
+  importHomebrewMedia: (url: string, csrfToken?: string) => Promise<NpcResult<{ url: string }>>;
   /** Report a shared entry to the moderators (again: updates your report). Needs a session. */
   reportContent: (input: { type: ReportType; id: string; reason: ReportReason; note?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Admin: reported entries, newest first (open, or closed with their resolutions); openCount = entries waiting. */
@@ -1248,6 +1250,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     copyHomebrew: (id, csrfToken, options = {}) =>
       npcRequest("POST", `homebrew/${encodeURIComponent(id)}/copy${options.list ? `?list=${encodeURIComponent(options.list)}` : ""}`, { json: {}, csrfToken }),
     uploadHomebrewMedia: (image, csrfToken) => npcRequest("POST", "homebrew/media", { body: image, csrfToken }),
+    importHomebrewMedia: (url, csrfToken) => npcRequest("POST", "homebrew/media/import", { json: { url }, csrfToken }),
     reportContent: (input, csrfToken) => npcRequest("POST", "reports", { json: input, csrfToken }),
     listReports: (options = {}) => {
       const query = new URLSearchParams();
