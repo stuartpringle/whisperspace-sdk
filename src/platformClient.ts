@@ -508,7 +508,8 @@ export type PlatformClient = {
   /** Emails the signed-in account a new confirmation link. */
   resendEmailConfirmation: (csrfToken?: string) => Promise<CharacterPasswordActionResult>;
   listAdminCharacters: () => Promise<AdminCharacterListResponse>;
-  deleteAllCharacters: () => Promise<AdminDeleteAllResponse>;
+  /** Admin: deletes every character. Needs the session's CSRF token (or the master API key). */
+  deleteAllCharacters: (csrfToken?: string) => Promise<AdminDeleteAllResponse>;
   listCharacters: () => Promise<CharacterSummary[]>;
   getCharacter: (id: string) => Promise<CharacterRecordV1>;
   createCharacter: (
@@ -987,10 +988,12 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     },
     listAdminCharacters: () =>
       requestJson("GET", buildUrl(characterApiBase, "admin/characters")),
-    deleteAllCharacters: () =>
+    deleteAllCharacters: (csrfToken) =>
       requestJson(
         "DELETE",
-        buildUrl(characterApiBase, "admin/characters?confirm=1")
+        buildUrl(characterApiBase, "admin/characters?confirm=1"),
+        undefined,
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
       ),
     listCharacters: () => requestJson("GET", buildUrl(characterApiBase, "characters")),
     getCharacter: (id: string) =>
