@@ -56,7 +56,9 @@
       "type": "string"
     },
     "movement": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
     },
     "wounds": {
       "type": "object",

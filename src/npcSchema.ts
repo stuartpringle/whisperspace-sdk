@@ -37,7 +37,7 @@ export const NpcRecordV1Schema = {
     whisperTouched: { type: "boolean" },
     faction: { type: "string" },
     description: { type: "string" },
-    movement: { type: "number" },
+    movement: { type: "number", minimum: 0, maximum: 1000 },
     wounds: {
       type: "object",
       required: ["light", "moderate", "heavy"],

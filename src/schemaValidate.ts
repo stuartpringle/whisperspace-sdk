@@ -1,8 +1,8 @@
 /**
  * A small JSON-schema checker for the sdk's record schemas (type, enum, required,
- * properties, additionalProperties, items). It follows the same rules as the character
- * API's PHP validator, which reads the JSON copies of the same schemas, so a record that
- * passes here passes on the server.
+ * properties, additionalProperties, items, minimum, maximum). It follows the same rules as the
+ * character API's PHP validator, which reads the JSON copies of the same schemas, so a record
+ * that passes here passes on the server.
  */
 export type SchemaNode = {
   type?: string;
@@ -11,6 +11,8 @@ export type SchemaNode = {
   properties?: Record<string, SchemaNode>;
   additionalProperties?: boolean | SchemaNode;
   items?: SchemaNode;
+  minimum?: number;
+  maximum?: number;
 };
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -60,6 +62,8 @@ export function validateNode(value: unknown, schema: SchemaNode, path: string, e
         errors.push(`${at} must be a number`);
         return;
       }
+      if (schema.minimum !== undefined && value < schema.minimum) errors.push(`${at} must be at least ${schema.minimum}`);
+      if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${at} must be at most ${schema.maximum}`);
       break;
     case "boolean":
       if (typeof value !== "boolean") {
