@@ -41,8 +41,11 @@ export type SessionLinkPoll =
   | { status: "expired" | "gone" };
 
 export type CharacterSession = {
-  /** displayName: the public name shared content is credited to (null until chosen). */
-  user: { id: string; email: string; isAdmin?: boolean; displayName?: string | null } | null;
+  /**
+   * displayName: the public name shared content is credited to (null until chosen).
+   * emailVerified: the address is proven (confirmation link, password reset or Google); absent from older APIs.
+   */
+  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -54,7 +57,8 @@ export type CharacterCsrf = {
 };
 
 export type CharacterAuthResult = {
-  user?: { id: string; email: string };
+  user?: { id: string; email: string; emailVerified?: boolean };
+  /** e.g. "password_too_short" (with minLength in details), "user_exists", "invalid_credentials". */
   error?: string;
 };
 
@@ -499,6 +503,10 @@ export type PlatformClient = {
     token: string,
     newPassword: string
   ) => Promise<CharacterPasswordActionResult>;
+  /** Confirms the account's email with the token from the emailed link (signed in or not). */
+  verifyEmail: (token: string) => Promise<CharacterPasswordActionResult>;
+  /** Emails the signed-in account a new confirmation link. */
+  resendEmailConfirmation: (csrfToken?: string) => Promise<CharacterPasswordActionResult>;
   listAdminCharacters: () => Promise<AdminCharacterListResponse>;
   deleteAllCharacters: () => Promise<AdminDeleteAllResponse>;
   listCharacters: () => Promise<CharacterSummary[]>;
@@ -961,6 +969,19 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         "POST",
         buildUrl(characterApiBase, "auth/password/reset"),
         { token, newPassword }
+      );
+      return result.payload as CharacterPasswordActionResult;
+    },
+    verifyEmail: async (token: string) => {
+      const result = await requestJsonAllowError<CharacterPasswordActionResult>("POST", buildUrl(characterApiBase, "auth/email/verify"), { token });
+      return result.payload as CharacterPasswordActionResult;
+    },
+    resendEmailConfirmation: async (csrfToken?: string) => {
+      const result = await requestJsonAllowError<CharacterPasswordActionResult>(
+        "POST",
+        buildUrl(characterApiBase, "auth/email/resend"),
+        undefined,
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
       );
       return result.payload as CharacterPasswordActionResult;
     },
