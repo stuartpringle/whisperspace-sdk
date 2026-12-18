@@ -97,3 +97,27 @@ export function rollRollTable(table: Pick<RollTable, "rows">, random: () => numb
   const index = weightedIndex(table.rows.map((r) => r.weight), random);
   return index < 0 ? null : { index, row: table.rows[index], face: null, die: null };
 }
+
+/**
+ * Rows from pasted lines, one result per line. A line that starts with a die range ("1–3.", "4:",
+ * "01-15", "00 ") takes its weight from the range; any other line weighs 1. Blank lines are skipped.
+ */
+export function rollRowsFromText(text: string): RollTableRow[] {
+  const face = (s: string) => (s === "00" ? 100 : Number(s));
+  const rows: RollTableRow[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const m = /^(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?\s*[.:)\]|]?\s+(.+)$/.exec(line);
+    if (m) {
+      const from = face(m[1]);
+      const to = m[2] !== undefined ? face(m[2]) : from;
+      if (from >= 1 && to >= from) {
+        rows.push({ weight: Math.min(ROLL_TABLE_MAX_WEIGHT, to - from + 1), text: m[3].trim().slice(0, ROLL_TABLE_ROW_TEXT_MAX) });
+        continue;
+      }
+    }
+    rows.push({ weight: 1, text: line.replace(/^[-*•]\s+/, "").slice(0, ROLL_TABLE_ROW_TEXT_MAX) });
+  }
+  return rows.slice(0, ROLL_TABLE_MAX_ROWS);
+}

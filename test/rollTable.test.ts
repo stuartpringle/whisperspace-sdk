@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rollRollTable, rollTableDie, rollTableFromEntry, rollTableRanges, rollTableToEntry, weightedIndex } from "../src/rollTable";
+import { rollRowsFromText, rollRollTable, rollTableDie, rollTableFromEntry, rollTableRanges, rollTableToEntry, weightedIndex } from "../src/rollTable";
 
 const d6 = rollTableFromEntry({ name: "Rumours", rows: [{ weight: 3, text: "Bribes" }, { weight: 1, text: "Ghost ship" }, { weight: 2, text: "  Strike  " }, { weight: 0, text: "dropped" }, { text: "" }] });
 
@@ -33,4 +33,14 @@ test("weighted rolls without a die, and empty tables", () => {
   assert.equal(rollRollTable({ rows: [] }), null);
   assert.equal(weightedIndex([0, 0]), -1);
   assert.equal(weightedIndex([1, 1], () => 0.999), 1);
+});
+
+test("pasted lines: die ranges become weights, other lines weigh 1", () => {
+  assert.deepEqual(rollRowsFromText("1–3. Bribes\n4: Ghost ship\n\n5-6 Strike\n- A plain bullet\n96–00 Jackpot"), [
+    { weight: 3, text: "Bribes" },
+    { weight: 1, text: "Ghost ship" },
+    { weight: 2, text: "Strike" },
+    { weight: 1, text: "A plain bullet" },
+    { weight: 5, text: "Jackpot" },
+  ]);
 });
