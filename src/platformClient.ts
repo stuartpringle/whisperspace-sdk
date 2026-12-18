@@ -156,8 +156,14 @@ export type NpcList = {
 } & ModuleFields;
 export type NpcListVisibility = "private" | "public";
 
-/** A module's section (act, scene): notes and the members it uses. */
-export type ModuleSection = { id: string; title: string; notes?: string; items: Array<{ type: "npc" | "homebrew"; id: string }> };
+/** A module's section (act, scene): notes for the GM, text to read out to the players, and the members it uses. */
+export type ModuleSection = { id: string; title: string; notes?: string; readAloud?: string; items: Array<{ type: "npc" | "homebrew"; id: string }> };
+/** How long a module runs. */
+export const MODULE_LENGTHS = ["oneshot", "short", "long", "campaign"] as const;
+export type ModuleLength = (typeof MODULE_LENGTHS)[number];
+export const MODULE_LENGTH_LABEL: Record<ModuleLength, string> = {
+  oneshot: "One-shot", short: "Short (2–3 sessions)", long: "Long (4–8 sessions)", campaign: "Campaign (9+ sessions)",
+};
 /** Module details on a list (modules.php). */
 export type ModuleDetails = {
   cover?: string;
@@ -166,8 +172,11 @@ export type ModuleDetails = {
   tierMax?: number;
   playersMin?: number;
   playersMax?: number;
+  length?: ModuleLength;
   sections: ModuleSection[];
 };
+/** What browsing shows of a module: the details of its latest version (before the first, the live module), without sections. */
+export type ModuleCard = Omit<ModuleDetails, "sections">;
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -204,6 +213,8 @@ export type CommunityNpcList = {
   following: boolean;
   publishedAt: string | null;
   updatedAt: string;
+  /** Browsing only (listCommunityLists): a module's card; module is left out there. */
+  card?: ModuleCard | null;
 } & ModuleFields;
 
 /** Kinds of homebrew; each entry has the shape of the rules data for that kind (feats: category, requirement, description). */
@@ -222,11 +233,11 @@ export function rangeText(min?: number, max?: number, unit = ""): string | null 
   return `${min ?? max}${unit}`;
 }
 
-/** "Enemy tier 1–3 · 3–5 players" (tiers are the NPCs', 0–5). */
-export function moduleFacts(module: { tierMin?: number; tierMax?: number; playersMin?: number; playersMax?: number }): string {
+/** "One-shot · Enemy tier 1–3 · 3–5 players" (tiers are the NPCs', 0–5). */
+export function moduleFacts(module: ModuleCard): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
+  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -628,7 +639,7 @@ export type PlatformClient = {
   setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
   /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
   /** Public lists; type: only modules, or only plain lists. */
-  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
   getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
@@ -1240,6 +1251,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       if (options.q) query.set("q", options.q);
       if (options.sort) query.set("sort", options.sort);
       if (options.type) query.set("type", options.type);
+      if (options.length) query.set("length", options.length);
       if (options.limit != null) query.set("limit", String(options.limit));
       if (options.offset != null) query.set("offset", String(options.offset));
       const qs = query.toString();
