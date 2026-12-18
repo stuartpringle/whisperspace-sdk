@@ -3,6 +3,8 @@
 // Owlbear. Rows name official gear the way the OBR loot model does (weapon/armour: catalogue id;
 // gear: catalogue name) and carry homebrew entries whole, since a table is shared on its own.
 
+import { weightedIndex } from "./rollTable";
+
 export type LootTableGearType = "item" | "cyberware" | "narcotics" | "hacker_gear";
 
 export type LootTableItem = {
@@ -87,13 +89,11 @@ export type LootTableRoll = {
 /** Roll a table `rolls` times (default: the table's own count). `random` returns 0 ≤ x < 1. */
 export function rollLootTable(table: LootTable, rolls = table.rolls, random: () => number = Math.random): LootTableRoll {
   const out: LootTableRoll = { items: [], credits: 0 };
-  const total = table.rows.reduce((sum, r) => sum + Math.max(0, r.weight), 0);
-  if (total <= 0) return out;
+  const weights = table.rows.map((r) => r.weight);
   const byRow = new Map<number, number>();
   for (let i = 0; i < Math.max(0, Math.trunc(rolls)); i++) {
-    let pick = random() * total;
-    let index = table.rows.findIndex((r) => (pick -= Math.max(0, r.weight)) < 0);
-    if (index < 0) index = table.rows.length - 1;
+    const index = weightedIndex(weights, random);
+    if (index < 0) return out;
     const row = table.rows[index];
     const amount = row.min + Math.floor(random() * (row.max - row.min + 1));
     if (row.type === "credits") out.credits += amount;

@@ -18,6 +18,7 @@ export * from "./nanomancy";
 export * from "./empathy";
 export * from "./npcGenerate";
 export * from "./lootTable";
+export * from "./rollTable";
 export * from "./encounter";
 export * from "./handout";
 export * from "./handoutText";
