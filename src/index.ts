@@ -13,6 +13,8 @@ export * from "./npc";
 export * from "./npcSchema";
 export * from "./npcRuleTables";
 export * from "./npcGear";
+export * from "./npcTemplates";
+export * from "./npcStatBlock";
 export * from "./npcSpecialUse";
 export * from "./nanomancy";
 export * from "./empathy";
