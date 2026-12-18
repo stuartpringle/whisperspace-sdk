@@ -8,6 +8,7 @@ import {
   NPC_COMPETENCY_IDS,
   NPC_COMPETENCY_LABELS,
   NPC_DEFAULT_MOVEMENT_FT,
+  NPC_SKILL_COMPETENCY,
   NPC_TIER_RULES,
   NPC_TYPES,
   NPC_TYPE_LABELS,
@@ -240,8 +241,13 @@ export function npcFromStatBlockText(text: string, opts: { gear?: NpcGearData; n
       case "competencies": {
         const m = line.match(/^([A-Za-z ]+?)\s*\+?\s*(\d+)$/);
         const id = m ? NPC_COMPETENCY_IDS.find((c) => norm(NPC_COMPETENCY_LABELS[c]) === norm(m[1])) : undefined;
+        // A character skill ("Stealth +2") counts towards its Competency, as the chapter maps them.
+        const viaSkill = m && !id ? NPC_SKILL_COMPETENCY[norm(m[1]).replace(/[^a-z]+/g, "_")] : undefined;
         if (id && m) competencies[id] = Number(m[2]);
-        else if (!/^none$/i.test(line)) warnings.push(`Competency "${line}" not recognised.`);
+        else if (viaSkill && m) {
+          competencies[viaSkill] = Math.max(competencies[viaSkill] ?? 0, Number(m[2]));
+          warnings.push(`"${line}" is a skill: read as ${NPC_COMPETENCY_LABELS[viaSkill]} +${m[2]}.`);
+        } else if (!/^none$/i.test(line)) warnings.push(`Competency "${line}" not recognised.`);
         break;
       }
       case "attacks":
