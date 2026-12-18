@@ -156,8 +156,29 @@ export type NpcList = {
 } & ModuleFields;
 export type NpcListVisibility = "private" | "public";
 
-/** A module's section (act, scene): notes for the GM, text to read out to the players, and the members it uses. */
-export type ModuleSection = { id: string; title: string; notes?: string; readAloud?: string; items: Array<{ type: "npc" | "homebrew"; id: string }> };
+/**
+ * A module's section (act, scene): notes for the GM, text to read out to the players, the members it
+ * uses, the clues found here (each may point at the section it leads to) and where play can go next.
+ */
+export type ModuleSection = {
+  id: string;
+  title: string;
+  notes?: string;
+  readAloud?: string;
+  items: Array<{ type: "npc" | "homebrew"; id: string }>;
+  clues?: ModuleClue[];
+  leads?: ModuleLead[];
+};
+/** Something the players can find; `to`: the section it points them at. */
+export type ModuleClue = { id: string; text: string; to?: string };
+/** Play can go on to section `to`, perhaps only "if" something happens. */
+export type ModuleLead = { to: string; if?: string };
+/** A way into the adventure; `handoutId`: a handout in the module the players are shown with it. */
+export type ModuleHook = { id: string; text: string; handoutId?: string };
+/** A countdown the GM ticks (and, with everyRounds, the round counter in Owlbear does too). */
+export type ModuleClock = { id: string; name: string; size: number; whenFull?: string; everyRounds?: number };
+/** Clock sizes the editors offer (the API takes 2–12). */
+export const MODULE_CLOCK_SIZES = [4, 6, 8, 10, 12] as const;
 /** How long a module runs. */
 export const MODULE_LENGTHS = ["oneshot", "short", "long", "campaign"] as const;
 export type ModuleLength = (typeof MODULE_LENGTHS)[number];
@@ -173,16 +194,22 @@ export type ModuleDetails = {
   playersMin?: number;
   playersMax?: number;
   length?: ModuleLength;
+  /** For the GM: what's really going on. */
+  synopsis?: string;
+  background?: string;
+  hooks?: ModuleHook[];
+  clocks?: ModuleClock[];
   sections: ModuleSection[];
 };
-/** What browsing shows of a module: the details of its latest version (before the first, the live module), without sections. */
-export type ModuleCard = Omit<ModuleDetails, "sections">;
+/** What browsing shows of a module: the details of its latest version (before the first, the live module). */
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length">;
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
   added: ModuleChangeItem[];
   removed: ModuleChangeItem[];
   changed: ModuleChangeItem[];
+  /** The module itself changed: details, story, clocks or sections. */
   sectionsChanged: boolean;
 };
 export type ModuleChangeItem = { type: "npc" | "homebrew"; id: string; name: string; kind?: HomebrewKind };
@@ -1307,3 +1334,4 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     setNpcImageStyle: (update, csrfToken) => npcRequest("PUT", "npc-image-style", { json: update, csrfToken }),
   };
 }
+export * from "./moduleFlow";
