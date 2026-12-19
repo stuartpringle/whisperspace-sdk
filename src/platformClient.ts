@@ -185,9 +185,11 @@ export type ModuleFile = {
   title?: string;
   gridSize?: number;
   playerFileId?: string;
+  /** Drawn by our AI map tool (set by the API): the module can't then say it was made without AI. */
+  ai?: boolean;
 };
 /** An uploaded file of a list (GET /npc-lists/:id/files), whether or not the module lists it. */
-export type UploadedModuleFile = { id: string; name: string; mime: string; bytes: number; width?: number; height?: number; status: "uploading" | "ready"; createdAt: string };
+export type UploadedModuleFile = { id: string; name: string; mime: string; bytes: number; width?: number; height?: number; status: "uploading" | "ready"; createdAt: string; ai?: boolean };
 /** An AI battle map being drawn for a module (admins); when done, file is the picture, a file of the module's list. */
 export type ModuleMapJob = { id: string; status: "queued" | "running" | "done" | "failed"; title: string; squares: number; error: string | null; createdAt: string; file?: UploadedModuleFile };
 export type ModuleMapAspect = "landscape" | "square" | "portrait";
@@ -232,6 +234,10 @@ export type ModuleLength = (typeof MODULE_LENGTHS)[number];
 export const MODULE_LENGTH_LABEL: Record<ModuleLength, string> = {
   oneshot: "One-shot", short: "Short (2–3 sessions)", long: "Long (4–8 sessions)", campaign: "Campaign (9+ sessions)",
 };
+/** The author's word on AI-made content in a module: made without AI, or with some. Left out: not said. */
+export const MODULE_AI_USES = ["none", "some"] as const;
+export type ModuleAiUse = (typeof MODULE_AI_USES)[number];
+export const MODULE_AI_USE_LABEL: Record<ModuleAiUse, string> = { none: "Made without AI", some: "Uses AI-made content" };
 /** Module details on a list (modules.php). */
 export type ModuleDetails = {
   cover?: string;
@@ -241,6 +247,8 @@ export type ModuleDetails = {
   playersMin?: number;
   playersMax?: number;
   length?: ModuleLength;
+  /** "none" is refused while the module has a picture our AI drew (ModuleFile.ai). */
+  aiUse?: ModuleAiUse;
   /** For the GM: what's really going on. */
   synopsis?: string;
   background?: string;
@@ -253,7 +261,7 @@ export type ModuleDetails = {
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
-export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length">;
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse">;
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -315,7 +323,7 @@ export function rangeText(min?: number, max?: number, unit = ""): string | null 
 export function moduleFacts(module: ModuleCard): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null].filter(Boolean).join(" · ");
+  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, module.aiUse ? MODULE_AI_USE_LABEL[module.aiUse] : null].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -717,7 +725,7 @@ export type PlatformClient = {
   setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
   /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
   /** Public lists; type: only modules, or only plain lists. */
-  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; ai?: "none"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
   getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
@@ -1340,6 +1348,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       if (options.sort) query.set("sort", options.sort);
       if (options.type) query.set("type", options.type);
       if (options.length) query.set("length", options.length);
+      if (options.ai) query.set("ai", options.ai);
       if (options.limit != null) query.set("limit", String(options.limit));
       if (options.offset != null) query.set("offset", String(options.offset));
       const qs = query.toString();

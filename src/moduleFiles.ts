@@ -42,8 +42,8 @@ export function moduleFileProblem(file: { type: string; size: number }): string 
 
 /** A module files-list entry for a new upload: a PDF, or a picture (the author may make it a map). */
 export function moduleFileFromUpload(upload: UploadedModuleFile): ModuleFile {
-  const { id, name, mime, bytes, width, height } = upload;
-  return { id, name, mime, bytes, ...(width ? { width, height } : {}), kind: isModuleImage(mime) ? "image" : "pdf" };
+  const { id, name, mime, bytes, width, height, ai } = upload;
+  return { id, name, mime, bytes, ...(width ? { width, height } : {}), ...(ai ? { ai } : {}), kind: isModuleImage(mime) ? "image" : "pdf" };
 }
 
 /** The module without a file: out of the files list, its blocks, and maps using it as the players' version. */
