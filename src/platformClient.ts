@@ -1,4 +1,5 @@
 import type { ModuleStyle } from "./moduleStyle";
+import type { Campaign, CampaignModule, CampaignProgressChange, CampaignState, CampaignSummary } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -748,6 +749,23 @@ export type PlatformClient = {
   /** Queue an AI battle map for a module (admins): squares across (5–60), the picture's shape. */
   startModuleMapJob: (listId: string, request: { description: string; title?: string; squares?: number; aspect?: ModuleMapAspect }, csrfToken?: string) => Promise<NpcResult<{ job: ModuleMapJob }>>;
   getModuleMapJob: (listId: string, jobId: string) => Promise<NpcResult<{ job: ModuleMapJob }>>;
+  /** Your campaigns, as GM or player. */
+  listCampaigns: () => Promise<NpcResult<{ items: CampaignSummary[] }>>;
+  createCampaign: (fields: { name: string; description?: string | null }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** A campaign you're in (players get the player's view). */
+  getCampaign: (id: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM: rename, describe, or save the whole state; with revision, refused (409, error "campaign_changed") when someone saved meanwhile. */
+  updateCampaign: (id: string, fields: { name?: string; description?: string | null; state?: CampaignState; revision?: number }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM: a module's progress, merged on the server (safe from a VTT and the builder at once). */
+  changeCampaignProgress: (id: string, change: CampaignProgressChange, csrfToken?: string) => Promise<NpcResult<{ module: CampaignModule; revision: number }>>;
+  /** GM: a new invite code (the old one stops working), or null to turn invites off. */
+  setCampaignInvite: (id: string, on: boolean, csrfToken?: string) => Promise<NpcResult<{ code: string | null }>>;
+  joinCampaign: (code: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** Player: play one of your own saved characters in the campaign (null: none). */
+  setCampaignCharacter: (id: string, characterId: string | null, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM removes a player; a player passes their own id to leave. */
+  removeCampaignMember: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
+  deleteCampaign: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   /** A signed link to one of a module's files, for anyone who may have it; lasting (pictures only) never expires. */
   getModuleFileLink: (listId: string, fileId: string, options?: { lasting?: boolean }) => Promise<NpcResult<{ url: string; expiresAt: string | null }>>;
   /** Publish a version of your module. skipped: members left out (private). */
@@ -1372,6 +1390,16 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     completeModuleFileUpload: (listId, fileId, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/complete`, { csrfToken }),
     startModuleMapJob: (listId, request, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/map-jobs`, { json: request, csrfToken }),
     getModuleMapJob: (listId, jobId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/map-jobs/${encodeURIComponent(jobId)}`),
+    listCampaigns: () => npcRequest("GET", "campaigns"),
+    createCampaign: (fields, csrfToken) => npcRequest("POST", "campaigns", { json: fields, csrfToken }),
+    getCampaign: (id) => npcRequest("GET", `campaigns/${encodeURIComponent(id)}`),
+    updateCampaign: (id, fields, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
+    changeCampaignProgress: (id, change, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/progress`, { json: change, csrfToken }),
+    setCampaignInvite: (id, on, csrfToken) => npcRequest(on ? "POST" : "DELETE", `campaigns/${encodeURIComponent(id)}/invite`, { csrfToken }),
+    joinCampaign: (code, csrfToken) => npcRequest("POST", "campaigns/join", { json: { code }, csrfToken }),
+    setCampaignCharacter: (id, characterId, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/character`, { json: { characterId }, csrfToken }),
+    removeCampaignMember: (id, userId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { csrfToken }),
+    deleteCampaign: (id, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}`, { csrfToken }),
     getModuleFileLink: (listId, fileId, options) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/link${options?.lasting ? "?lasting=1" : ""}`),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
@@ -1428,3 +1456,4 @@ export * from "./pdfText";
 export * from "./moduleTemplates";
 export * from "./moduleStyle";
 export * from "./moduleDocument";
+export * from "./campaign";
