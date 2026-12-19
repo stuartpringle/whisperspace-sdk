@@ -44,5 +44,5 @@ export function moduleHasTool(module: Pick<ModuleDetails, "tools">, tool: Module
 
 /** A block's text when it has any (notes, read-aloud, clue). */
 export function blockText(block: ModuleBlock): string | null {
-  return block.type === "member" ? null : block.text;
+  return block.type === "text" || block.type === "readAloud" || block.type === "clue" ? block.text : null;
 }
