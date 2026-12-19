@@ -3,6 +3,9 @@
 import type { ModuleBlock, ModuleClue, ModuleDetails, ModuleMemberRef, ModuleSection, ModuleTool } from "./platformClient";
 
 /** A new id for a section, block, hook or clock (the API keeps ids of letters, digits, _ and -). */
+/** The most sections a module holds (the API's MODULE_SECTIONS_MAX). */
+export const MODULE_SECTIONS_MAX = 50;
+
 export const newModuleId = (): string => Math.random().toString(36).slice(2, 10);
 
 /** "npc:<id>" / "homebrew:<id>": one key per member. */

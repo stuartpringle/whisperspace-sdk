@@ -1407,3 +1407,4 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
 export * from "./moduleFlow";
 export * from "./moduleBlocks";
 export * from "./moduleFiles";
+export * from "./pdfText";
