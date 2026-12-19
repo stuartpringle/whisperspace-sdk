@@ -15,8 +15,10 @@ export const CREATOR_KIT_LIVE = false;
 export const CREATOR_LICENSOR = "Stuart Pringle";
 export const BADGE_LICENCE_VERSION = "1.0";
 export const SRD_VERSION = "1.0";
-/** The kit page (address still open: whisperspace.com/creators suggested). */
+/** The kit page (badge files, credit lines, the module builder, style guide). */
 export const CREATOR_KIT_URL = "https://whisperspace.com/creators";
+/** The licences, each version at its own address under it (/licence/badge-1-0, /licence/srd-1-0). */
+export const CREATOR_LICENCE_URL = "https://whisperspace.com/licence";
 
 /** The badge's ink: dark on light backgrounds, light on dark ones (never recoloured otherwise). */
 export const BADGE_INK = { dark: "#0b1220", light: "#ffffff" } as const;
@@ -35,7 +37,7 @@ export function creatorNotice(title: string, creator?: string | null): string {
 
 /** The SRD credit line (CC BY 4.0 attribution). */
 export function srdCredit(): string {
-  return `This work includes material from the Whisperspace System Reference Document ${SRD_VERSION} by ${CREATOR_LICENSOR}, available at ${CREATOR_KIT_URL}, licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0).`;
+  return `This work includes material from the Whisperspace System Reference Document ${SRD_VERSION} by ${CREATOR_LICENSOR}, available at ${CREATOR_LICENCE_URL}, licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0).`;
 }
 
 /** The badge as an SVG file, in one ink. */
