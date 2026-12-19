@@ -1,8 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moduleFlow, type ModuleSection } from "../src/platformClient";
+import { moduleFlow, type ModuleClue, type ModuleSection } from "../src/platformClient";
 
-const s = (id: string, extra: Partial<ModuleSection> = {}): ModuleSection => ({ id, title: id.toUpperCase(), items: [], ...extra });
+const s = (id: string, { clues = [], ...extra }: Partial<ModuleSection> & { clues?: ModuleClue[] } = {}): ModuleSection => ({
+  id,
+  title: id.toUpperCase(),
+  blocks: [{ id: `${id}-notes`, type: "text", text: "Notes." }, ...clues.map((c) => ({ type: "clue" as const, ...c }))],
+  ...extra,
+});
 
 test("linear modules don't branch and nothing is unreached", () => {
   const flow = moduleFlow({ sections: [s("a"), s("b"), s("c")] });

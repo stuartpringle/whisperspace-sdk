@@ -2,6 +2,7 @@
 // The builder and Owlbear show each section's ways in and out from this, and the builder warns
 // about sections play can't reach and conclusions with fewer than three clues.
 import type { ModuleClue, ModuleDetails, ModuleLead, ModuleSection } from "./platformClient";
+import { sectionClues } from "./moduleBlocks";
 
 export type SectionLinks = {
   /** Clues in other sections that point here. */
@@ -43,7 +44,7 @@ export function moduleFlow(module: Pick<ModuleDetails, "sections">): ModuleFlow 
       mine.leadsOut.push({ to, lead });
       links.get(to.id)!.leadsIn.push({ from, lead });
     }
-    for (const clue of from.clues ?? []) {
+    for (const clue of sectionClues(from)) {
       const to = clue.to ? byId.get(clue.to) : undefined;
       if (!to) continue;
       mine.cluesOut.push({ to, clue });

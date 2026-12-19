@@ -157,17 +157,38 @@ export type NpcList = {
 export type NpcListVisibility = "private" | "public";
 
 /**
- * A module's section (act, scene): notes for the GM, text to read out to the players, the members it
- * uses, the clues found here (each may point at the section it leads to) and where play can go next.
+ * A module's section (act, scene): its blocks in reading order (GM notes, text to read out, clues
+ * found here, the NPCs, encounters, handouts and tables it uses) and where play can go next.
+ * The API serves every module in this shape (older modules' notes/readAloud/items/clues become blocks).
  */
 export type ModuleSection = {
   id: string;
   title: string;
-  notes?: string;
-  readAloud?: string;
-  items: Array<{ type: "npc" | "homebrew"; id: string }>;
-  clues?: ModuleClue[];
+  blocks: ModuleBlock[];
   leads?: ModuleLead[];
+};
+/** A module member a section uses. */
+export type ModuleMemberRef = { type: "npc" | "homebrew"; id: string };
+/**
+ * One piece of a section, in order: GM notes (`text`), text to read out (`readAloud`, the handout
+ * Markdown subset), a clue (needs the "paths" tool to show), or a module member (`member`).
+ */
+export type ModuleBlock =
+  | { id: string; type: "text"; text: string }
+  | { id: string; type: "readAloud"; text: string }
+  | ({ type: "clue" } & ModuleClue)
+  | { id: string; type: "member"; member: ModuleMemberRef };
+export type ModuleBlockType = ModuleBlock["type"];
+/**
+ * Optional parts of a module, switched on per module: "paths" (clues and leads between sections,
+ * with the flow warnings) and "clocks". Switching one off hides it; nothing is deleted.
+ * The API fills `tools` in for modules saved before it existed (from what they use).
+ */
+export const MODULE_TOOLS = ["paths", "clocks"] as const;
+export type ModuleTool = (typeof MODULE_TOOLS)[number];
+export const MODULE_TOOL_LABEL: Record<ModuleTool, { name: string; hint: string }> = {
+  paths: { name: "Clues and branching paths", hint: "Clues the players find and where they lead; sections that lead on to others. Warns about sections nothing leads to and conclusions with fewer than three clues." },
+  clocks: { name: "Clocks", hint: "Countdowns to trouble that the GM ticks (or the round counter does) and can show to players." },
 };
 /** Something the players can find; `to`: the section it points them at. */
 export type ModuleClue = { id: string; text: string; to?: string };
@@ -199,6 +220,8 @@ export type ModuleDetails = {
   background?: string;
   hooks?: ModuleHook[];
   clocks?: ModuleClock[];
+  /** Optional parts switched on (MODULE_TOOLS). */
+  tools?: ModuleTool[];
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
@@ -1335,3 +1358,4 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
   };
 }
 export * from "./moduleFlow";
+export * from "./moduleBlocks";
