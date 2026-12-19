@@ -244,7 +244,9 @@ export const MODULE_LENGTH_LABEL: Record<ModuleLength, string> = {
 /** The author's word on AI-made content in a module: made without AI, or with some. Left out: not said. */
 export const MODULE_AI_USES = ["none", "some"] as const;
 export type ModuleAiUse = (typeof MODULE_AI_USES)[number];
-export const MODULE_AI_USE_LABEL: Record<ModuleAiUse, string> = { none: "Made without AI", some: "Uses AI-made content" };
+export const MODULE_AI_USE_LABEL: Record<ModuleAiUse, string> = { none: "Made without AI", some: "Contains AI-generated content" };
+/** With "some": the author's short note on what AI was used for (AI use policy), shown beside the label. */
+export const MODULE_AI_NOTE_MAX = 200;
 /** Module details on a list (modules.php). */
 export type ModuleDetails = {
   cover?: string;
@@ -256,6 +258,8 @@ export type ModuleDetails = {
   length?: ModuleLength;
   /** "none" is refused while the module has a picture our AI drew (ModuleFile.ai). */
   aiUse?: ModuleAiUse;
+  /** What AI was used for (only with aiUse "some"; up to MODULE_AI_NOTE_MAX characters). */
+  aiNote?: string;
   /** The print style (moduleStyle.ts); left out: the house style. */
   style?: Partial<ModuleStyle>;
   /** For the GM: what's really going on. */
@@ -270,7 +274,7 @@ export type ModuleDetails = {
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
-export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse">;
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote">;
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -328,11 +332,18 @@ export function rangeText(min?: number, max?: number, unit = ""): string | null 
   return `${min ?? max}${unit}`;
 }
 
-/** "One-shot · Enemy tier 1–3 · 3–5 players" (tiers are the NPCs', 0–5). */
+/** The AI label, with the author's note beside it: "Contains AI-generated content (two battle maps)". */
+export function moduleAiText(module: Pick<ModuleCard, "aiUse" | "aiNote">): string | null {
+  if (!module.aiUse) return null;
+  const note = module.aiUse === "some" ? module.aiNote?.trim() : "";
+  return note ? `${MODULE_AI_USE_LABEL[module.aiUse]} (${note})` : MODULE_AI_USE_LABEL[module.aiUse];
+}
+
+/** "One-shot · Enemy tier 1–3 · 3–5 players · Made without AI" (tiers are the NPCs', 0–5). */
 export function moduleFacts(module: ModuleCard): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, module.aiUse ? MODULE_AI_USE_LABEL[module.aiUse] : null].filter(Boolean).join(" · ");
+  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -440,7 +451,7 @@ export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; descript
 
 /** What can be reported: a community NPC, a homebrew entry or a public NPC list. */
 export type ReportType = "npc" | "homebrew" | "list";
-export type ReportReason = "offensive" | "spam" | "broken" | "stolen" | "other";
+export type ReportReason = "offensive" | "spam" | "broken" | "stolen" | "ai" | "other";
 /** hide: back to private (the owner can't share it again until restored); promote: official (not lists). */
 export type ModerationAction = "hide" | "restore" | "promote" | "dismiss";
 export type ReportResolution = "hidden" | "restored" | "promoted" | "dismissed";
