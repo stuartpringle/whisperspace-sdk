@@ -187,7 +187,11 @@ export type ModuleFile = {
   playerFileId?: string;
   /** Drawn by our AI map tool (set by the API): the module can't then say it was made without AI. */
   ai?: boolean;
+  /** Maps: the map key (the "mapkey" tool), numbered by order (moduleFiles.ts mapPinNumber). */
+  pins?: MapPin[];
 };
+/** A numbered place on a map: a point of the picture (0–1 across, 0–1 down), with a label and/or the section it is. */
+export type MapPin = { id: string; x: number; y: number; label?: string; sectionId?: string };
 /** An uploaded file of a list (GET /npc-lists/:id/files), whether or not the module lists it. */
 export type UploadedModuleFile = { id: string; name: string; mime: string; bytes: number; width?: number; height?: number; status: "uploading" | "ready"; createdAt: string; ai?: boolean };
 /** An AI battle map being drawn for a module (admins); when done, file is the picture, a file of the module's list. */
@@ -212,11 +216,12 @@ export type ModuleBlockType = ModuleBlock["type"];
  * with the flow warnings) and "clocks". Switching one off hides it; nothing is deleted.
  * The API fills `tools` in for modules saved before it existed (from what they use).
  */
-export const MODULE_TOOLS = ["paths", "clocks"] as const;
+export const MODULE_TOOLS = ["paths", "clocks", "mapkey"] as const;
 export type ModuleTool = (typeof MODULE_TOOLS)[number];
 export const MODULE_TOOL_LABEL: Record<ModuleTool, { name: string; hint: string }> = {
   paths: { name: "Clues and branching paths", hint: "Clues the players find and where they lead; sections that lead on to others. Warns about sections nothing leads to and conclusions with fewer than three clues." },
   clocks: { name: "Clocks", hint: "Countdowns to trouble that the GM ticks (or the round counter does) and can show to players." },
+  mapkey: { name: "Map keys", hint: "Numbered places on your maps, each a section of the module or a short note. Owlbear adds them to a placed map as markers only the GM sees." },
 };
 /** Something the players can find; `to`: the section it points them at. */
 export type ModuleClue = { id: string; text: string; to?: string };

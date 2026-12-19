@@ -1,6 +1,6 @@
 // Module files (rules-api module-files.php): uploading in chunks, and helpers for a module's files
 // list that the builder editor, the builder view and the Owlbear Module tab share.
-import type { ModuleDetails, ModuleFile, ModuleFileKind, NpcResult, PlatformClient, UploadedModuleFile } from "./platformClient";
+import type { MapPin, ModuleDetails, ModuleFile, ModuleFileKind, ModuleSection, NpcResult, PlatformClient, UploadedModuleFile } from "./platformClient";
 
 /** What can be uploaded (the API's MODULE_FILE_TYPES): mime => label and largest size. */
 export const MODULE_FILE_TYPES: Record<string, { label: string; maxBytes: number; image: boolean }> = {
@@ -102,3 +102,32 @@ export async function uploadModuleFile(
   }
   return client.completeModuleFileUpload(listId, upload.id, options.csrfToken);
 }
+
+// ---- map keys ------------------------------------------------------------------------------------
+
+/** The most pins one map's key holds (the API's MODULE_MAP_PINS_MAX). */
+export const MAP_PINS_MAX = 100;
+
+/** A pin's number on its map: its place in the key, from 1. */
+export const mapPinNumber = (map: Pick<ModuleFile, "pins">, pinId: string): number => (map.pins ?? []).findIndex((p) => p.id === pinId) + 1;
+
+/** What a pin says: "3 · Customs booth", the section's title when it has no label of its own. */
+export function mapPinText(map: Pick<ModuleFile, "pins">, pin: MapPin, sections: Array<Pick<ModuleSection, "id" | "title">>): string {
+  const name = pin.label || (pin.sectionId ? sections.find((s) => s.id === pin.sectionId)?.title : undefined);
+  const n = mapPinNumber(map, pin.id);
+  return name ? `${n} · ${name}` : String(n);
+}
+
+/** The pins (on any map) that are a section: for showing "On the map: Dock 9, 3". */
+export function sectionMapPins(module: Pick<ModuleDetails, "files">, sectionId: string): Array<{ map: ModuleFile; pin: MapPin; n: number }> {
+  return (module.files ?? []).flatMap((map) => (map.pins ?? []).map((pin, i) => ({ map, pin, n: i + 1 })).filter((p) => p.pin.sectionId === sectionId));
+}
+
+/** The module with no pins pointing at a section (when the section goes). */
+export function withoutSectionPins<M extends Pick<ModuleDetails, "files">>(module: M, sectionId: string): M {
+  if (!(module.files ?? []).some((f) => f.pins?.some((p) => p.sectionId === sectionId))) return module;
+  return { ...module, files: module.files!.map((f) => (f.pins?.some((p) => p.sectionId === sectionId) ? { ...f, pins: f.pins.map(({ sectionId: s, ...rest }) => (s === sectionId ? rest : { ...rest, sectionId: s })) } : f)) };
+}
+
+/** Where a pin is in the map picture, in its pixels (for drawing it over the map, or placing it in a scene). */
+export const mapPinPixel = (map: Pick<ModuleFile, "width" | "height">, pin: Pick<MapPin, "x" | "y">) => ({ x: pin.x * (map.width ?? 0), y: pin.y * (map.height ?? 0) });

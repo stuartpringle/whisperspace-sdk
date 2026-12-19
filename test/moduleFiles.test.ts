@@ -69,3 +69,16 @@ test("grid size from a map's width and squares", async () => {
   assert.equal(mapGridSize(1536, 20), 77);
   assert.equal(mapGridSize(100, 60), 10, "at least 10");
 });
+
+test("map keys: numbers, text, section pins, pixels", async () => {
+  const { mapPinNumber, mapPinText, sectionMapPins, withoutSectionPins, mapPinPixel } = await import("../src/platformClient");
+  const map = { id: "m", kind: "map" as const, name: "dock.png", mime: "image/png", bytes: 1, width: 1000, height: 500, pins: [{ id: "a", x: 0.1, y: 0.2, sectionId: "s1" }, { id: "b", x: 0.5, y: 0.5, label: "Crane" }, { id: "c", x: 1, y: 1 }] };
+  const sections = [{ id: "s1", title: "Customs booth" }];
+  assert.equal(mapPinNumber(map, "b"), 2);
+  assert.deepEqual(map.pins.map((p) => mapPinText(map, p, sections)), ["1 · Customs booth", "2 · Crane", "3"]);
+  assert.deepEqual(sectionMapPins({ files: [map] }, "s1").map((p) => p.n), [1]);
+  const without = withoutSectionPins({ files: [map] }, "s1");
+  assert.equal(without.files![0].pins![0].sectionId, undefined);
+  assert.equal(without.files![0].pins![1].label, "Crane");
+  assert.deepEqual(mapPinPixel(map, map.pins[1]), { x: 500, y: 250 });
+});
