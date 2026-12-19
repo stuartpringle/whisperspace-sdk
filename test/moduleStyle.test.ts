@@ -37,7 +37,7 @@ font: Inter
 nonsense line
 `);
   assert.equal(style.name, "Mine");
-  assert.deepEqual(style.page, { size: "letter", margin: 40, columns: 1 });
+  assert.deepEqual(style.page, { size: "letter", margin: 40, columns: 1, footer: true, notice: true, badge: true });
   assert.equal(style.accent, "#abcdef");
   assert.equal(style.roles.heading1.font, DEFAULT_MODULE_STYLE.roles.heading1.font);
   assert.equal(style.roles.heading1.size, 72);
@@ -68,4 +68,14 @@ test("font uploads", () => {
   assert.equal(moduleFileProblem({ name: "x.otf", type: "", size: 10 }), null);
   assert.match(moduleFileProblem({ name: "x.otf", type: "", size: 6 * 1024 * 1024 }) ?? "", /up to/);
   assert.equal(moduleFileFromUpload({ id: "f", name: "x.ttf", mime: "font/ttf", bytes: 3 } as any).kind, "font");
+});
+
+test("page furniture: footer, notice and badge are on unless turned off, and survive the text file", () => {
+  const off = cleanModuleStyle({ page: { footer: false, badge: false } });
+  assert.deepEqual([off.page.footer, off.page.notice, off.page.badge], [false, true, false]);
+  const text = moduleStyleToText(off);
+  assert.match(text, /no footer, no badge/);
+  const back = moduleStyleFromText(text);
+  assert.deepEqual([back.style.page.footer, back.style.page.notice, back.style.page.badge], [false, true, false]);
+  assert.equal(cleanModuleStyle({}).page.footer, true);
 });

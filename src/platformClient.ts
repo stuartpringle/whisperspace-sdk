@@ -1474,4 +1474,5 @@ export * from "./pdfText";
 export * from "./moduleTemplates";
 export * from "./moduleStyle";
 export * from "./moduleDocument";
+export * from "./creatorKit";
 export * from "./campaign";

@@ -6,6 +6,7 @@
 // together (flowchart, when sections link up); clocks; each section in order (its blocks, map-key
 // pins, where next); then appendices: NPCs (stat blocks, where each appears), other gear and
 // feats, maps no section shows.
+import { CREATOR_KIT_LIVE, creatorNotice, srdCredit } from "./creatorKit";
 import type { ModuleDetails, ModuleFile, ModuleSection } from "./platformClient";
 import type { NpcRecordV1 } from "./npc";
 import { moduleFacts, MODULE_LENGTH_LABEL, HOMEBREW_KIND_LABEL, type HomebrewKind } from "./platformClient";
@@ -27,7 +28,7 @@ export type ModuleDocBlock =
   | { kind: "image"; fileId: string; title: string; width?: number; height?: number; pins: Array<{ n: number; x: number; y: number; text: string }> }
   | { kind: "flowchart"; chart: ModuleFlowchart };
 
-export type ModuleDocument = { title: string; byline: string; blocks: ModuleDocBlock[] };
+export type ModuleDocument = { title: string; byline: string; version: string | null; blocks: ModuleDocBlock[] };
 
 export type ModuleDocNpc = { record: NpcRecordV1; /** npcToStatBlockText (the caller has the gear data). */ statBlock: string };
 export type ModuleDocHomebrew = { kind: HomebrewKind; name: string; entry: Record<string, unknown>; description?: string | null };
@@ -39,6 +40,8 @@ export type ModuleDocumentInput = {
   module: ModuleDetails;
   npcs: Map<string, ModuleDocNpc>;
   homebrew: Map<string, ModuleDocHomebrew>;
+  /** The creator licence notice and SRD credit at the end (style.page.notice); printed once CREATOR_KIT_LIVE. */
+  notice?: boolean;
 };
 
 export const sectionAnchor = (id: string) => `section-${id}`;
@@ -170,7 +173,11 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
   const facts = moduleFacts(module);
   const byline = [input.author ? `By ${input.author}` : null, input.version ? `Version ${input.version}` : null, facts || (module.length ? MODULE_LENGTH_LABEL[module.length] : null)].filter(Boolean).join(" · ");
   if (byline) out.splice(1, 0, { kind: "text", role: "caption", text: byline });
-  return { title: input.title, byline, blocks: out };
+  if (input.notice && CREATOR_KIT_LIVE) {
+    out.push({ kind: "heading", level: 2, text: "Credits" });
+    out.push({ kind: "text", role: "caption", text: `${creatorNotice(input.title, input.author)}\n\n${srdCredit()}` });
+  }
+  return { title: input.title, byline, version: input.version ?? null, blocks: out };
 }
 
 const isPlayerVersion = (module: ModuleDetails, fileId: string) => (module.files ?? []).some((f) => f.playerFileId === fileId);

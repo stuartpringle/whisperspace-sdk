@@ -62,7 +62,17 @@ export type ModuleTextStyle = {
 export type ModulePageSize = "a4" | "letter";
 export type ModuleStyle = {
   name: string;
-  page: { size: ModulePageSize; /** mm */ margin: number; columns: 1 | 2 };
+  page: {
+    size: ModulePageSize;
+    /** mm */ margin: number;
+    columns: 1 | 2;
+    /** A small line at the foot of each page: "{title} · v{version} · Made with Whisperspace · whisperspace.com" (MODULE_FOOTER). On unless turned off. */
+    footer: boolean;
+    /** The creator licence notice on the first page (creatorKit.ts). On unless turned off; printed once CREATOR_KIT_LIVE. */
+    notice: boolean;
+    /** The "Compatible with Whisperspace" badge in the bottom corner of page 1. On unless turned off; printed once CREATOR_KIT_LIVE. */
+    badge: boolean;
+  };
   /** Rules, box edges, flowchart lines. */
   accent: string;
   roles: Record<ModuleTextRole, ModuleTextStyle>;
@@ -106,7 +116,7 @@ const text = (font: string, size: number, color: string, extra: Partial<ModuleTe
 export const MODULE_HOUSE_STYLES: ModuleStyle[] = [
   {
     name: "Whisperspace",
-    page: { size: "a4", margin: 16, columns: 2 },
+    page: { size: "a4", margin: 16, columns: 2, footer: true, notice: true, badge: true },
     accent: "#2563eb",
     roles: {
       body: text("Inter", 9.5, "#1f2937", { lineHeight: 1.4 }),
@@ -122,7 +132,7 @@ export const MODULE_HOUSE_STYLES: ModuleStyle[] = [
   },
   {
     name: "Clean print",
-    page: { size: "a4", margin: 18, columns: 1 },
+    page: { size: "a4", margin: 18, columns: 1, footer: true, notice: true, badge: true },
     accent: "#111827",
     roles: {
       body: text("Source Serif 4", 10.5, "#111111", { lineHeight: 1.45 }),
@@ -138,7 +148,7 @@ export const MODULE_HOUSE_STYLES: ModuleStyle[] = [
   },
   {
     name: "Terminal",
-    page: { size: "a4", margin: 14, columns: 2 },
+    page: { size: "a4", margin: 14, columns: 2, footer: true, notice: true, badge: true },
     accent: "#16a34a",
     roles: {
       body: text("IBM Plex Sans", 9.5, "#0b1f0f", { lineHeight: 1.4 }),
@@ -181,6 +191,9 @@ export function cleanModuleStyle(raw: unknown, base: ModuleStyle = DEFAULT_MODUL
       size: page.size === "letter" || page.size === "a4" ? page.size : base.page.size,
       margin: num(page.margin, ROLE_LIMITS.margin, base.page.margin),
       columns: page.columns === 1 || page.columns === 2 ? page.columns : base.page.columns,
+      footer: typeof page.footer === "boolean" ? page.footer : base.page.footer ?? true,
+      notice: typeof page.notice === "boolean" ? page.notice : base.page.notice ?? true,
+      badge: typeof page.badge === "boolean" ? page.badge : base.page.badge ?? true,
     },
     accent: colour(r.accent, base.accent),
     roles: Object.fromEntries(
@@ -216,7 +229,7 @@ export function moduleStyleToText(style: ModuleStyle): string {
   const lines = [
     "# Whisperspace module style",
     `name: ${style.name}`,
-    `page: ${style.page.size === "a4" ? "A4" : "Letter"}, margin ${style.page.margin}mm, ${style.page.columns} column${style.page.columns === 1 ? "" : "s"}`,
+    `page: ${style.page.size === "a4" ? "A4" : "Letter"}, margin ${style.page.margin}mm, ${style.page.columns} column${style.page.columns === 1 ? "" : "s"}${style.page.footer ? "" : ", no footer"}${style.page.notice ? "" : ", no notice"}${style.page.badge ? "" : ", no badge"}`,
     `accent: ${style.accent}`,
   ];
   for (const role of MODULE_TEXT_ROLES) {
@@ -278,6 +291,7 @@ export function moduleStyleFromText(input: string, base: ModuleStyle = DEFAULT_M
         if (margin) raw.page.margin = parseFloat(margin[1]);
         const cols = value.match(/(\d)\s*columns?/i);
         if (cols) raw.page.columns = Number(cols[1]);
+        for (const part of ["footer", "notice", "badge"] as const) raw.page[part] = !new RegExp(`\\bno\\s+${part}\\b`, "i").test(value);
       } else unknown.push(t);
       continue;
     }
