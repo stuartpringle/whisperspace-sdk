@@ -188,6 +188,9 @@ export type ModuleFile = {
 };
 /** An uploaded file of a list (GET /npc-lists/:id/files), whether or not the module lists it. */
 export type UploadedModuleFile = { id: string; name: string; mime: string; bytes: number; width?: number; height?: number; status: "uploading" | "ready"; createdAt: string };
+/** An AI battle map being drawn for a module (admins); when done, file is the picture, a file of the module's list. */
+export type ModuleMapJob = { id: string; status: "queued" | "running" | "done" | "failed"; title: string; squares: number; error: string | null; createdAt: string; file?: UploadedModuleFile };
+export type ModuleMapAspect = "landscape" | "square" | "portrait";
 /** A module member a section uses. */
 export type ModuleMemberRef = { type: "npc" | "homebrew"; id: string };
 /**
@@ -726,6 +729,9 @@ export type PlatformClient = {
   startModuleFileUpload: (listId: string, file: { name: string; mime: string; bytes: number }, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile; chunkSize: number }>>;
   putModuleFileChunk: (listId: string, fileId: string, offset: number, chunk: Blob, csrfToken?: string) => Promise<NpcResult<{ received: number }>>;
   completeModuleFileUpload: (listId: string, fileId: string, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile }>>;
+  /** Queue an AI battle map for a module (admins): squares across (5–60), the picture's shape. */
+  startModuleMapJob: (listId: string, request: { description: string; title?: string; squares?: number; aspect?: ModuleMapAspect }, csrfToken?: string) => Promise<NpcResult<{ job: ModuleMapJob }>>;
+  getModuleMapJob: (listId: string, jobId: string) => Promise<NpcResult<{ job: ModuleMapJob }>>;
   /** A signed link to one of a module's files, for anyone who may have it; lasting (pictures only) never expires. */
   getModuleFileLink: (listId: string, fileId: string, options?: { lasting?: boolean }) => Promise<NpcResult<{ url: string; expiresAt: string | null }>>;
   /** Publish a version of your module. skipped: members left out (private). */
@@ -1347,6 +1353,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     putModuleFileChunk: (listId, fileId, offset, chunk, csrfToken) =>
       npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}?offset=${offset}`, { body: new Blob([chunk], { type: "application/octet-stream" }), csrfToken }),
     completeModuleFileUpload: (listId, fileId, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/complete`, { csrfToken }),
+    startModuleMapJob: (listId, request, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/map-jobs`, { json: request, csrfToken }),
+    getModuleMapJob: (listId, jobId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/map-jobs/${encodeURIComponent(jobId)}`),
     getModuleFileLink: (listId, fileId, options) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/link${options?.lasting ? "?lasting=1" : ""}`),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),

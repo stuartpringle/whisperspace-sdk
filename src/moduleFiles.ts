@@ -55,6 +55,9 @@ export function withoutModuleFile<M extends Pick<ModuleDetails, "files" | "secti
   };
 }
 
+/** A map's grid size (pixels a square) from its width and the squares it spans. */
+export const mapGridSize = (width: number, squares: number): number => Math.max(10, Math.min(1000, Math.round(width / Math.max(1, squares))));
+
 /** The picture to put in a scene for a map: its players' version when it has one. */
 export function mapSceneFile(module: Pick<ModuleDetails, "files">, map: ModuleFile): ModuleFile {
   return (map.playerFileId && module.files?.find((f) => f.id === map.playerFileId)) || map;

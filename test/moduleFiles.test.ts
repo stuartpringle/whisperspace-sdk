@@ -63,3 +63,9 @@ test("gives up on errors that won't get better", async () => {
   assert.equal(result.ok, false);
   assert.equal(!result.ok && result.error, "invalid_chunk");
 });
+
+test("grid size from a map's width and squares", async () => {
+  const { mapGridSize } = await import("../src/platformClient");
+  assert.equal(mapGridSize(1536, 20), 77);
+  assert.equal(mapGridSize(100, 60), 10, "at least 10");
+});
