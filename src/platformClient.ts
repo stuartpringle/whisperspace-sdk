@@ -167,17 +167,40 @@ export type ModuleSection = {
   blocks: ModuleBlock[];
   leads?: ModuleLead[];
 };
+/** What a module's file is for: the PDF, a map (placed in a scene at its grid size), a picture. */
+export type ModuleFileKind = "pdf" | "map" | "image";
+/**
+ * A file in a module (module["files"]). name, mime, bytes, width and height come from the upload;
+ * the author gives a title, the kind (pictures: map or image), and for maps the pixels a grid square
+ * spans and perhaps a players' version (without the GM's secrets) to place instead.
+ */
+export type ModuleFile = {
+  id: string;
+  kind: ModuleFileKind;
+  name: string;
+  mime: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  title?: string;
+  gridSize?: number;
+  playerFileId?: string;
+};
+/** An uploaded file of a list (GET /npc-lists/:id/files), whether or not the module lists it. */
+export type UploadedModuleFile = { id: string; name: string; mime: string; bytes: number; width?: number; height?: number; status: "uploading" | "ready"; createdAt: string };
 /** A module member a section uses. */
 export type ModuleMemberRef = { type: "npc" | "homebrew"; id: string };
 /**
  * One piece of a section, in order: GM notes (`text`), text to read out (`readAloud`, the handout
- * Markdown subset), a clue (needs the "paths" tool to show), or a module member (`member`).
+ * Markdown subset), a clue (needs the "paths" tool to show), a module member (`member`), or one of
+ * the module's files (`file`: a map to place, a PDF to open).
  */
 export type ModuleBlock =
   | { id: string; type: "text"; text: string }
   | { id: string; type: "readAloud"; text: string }
   | ({ type: "clue" } & ModuleClue)
-  | { id: string; type: "member"; member: ModuleMemberRef };
+  | { id: string; type: "member"; member: ModuleMemberRef }
+  | { id: string; type: "file"; fileId: string };
 export type ModuleBlockType = ModuleBlock["type"];
 /**
  * Optional parts of a module, switched on per module: "paths" (clues and leads between sections,
@@ -222,6 +245,8 @@ export type ModuleDetails = {
   clocks?: ModuleClock[];
   /** Optional parts switched on (MODULE_TOOLS). */
   tools?: ModuleTool[];
+  /** Files the module carries (moduleFiles.ts): the PDF, maps, pictures. */
+  files?: ModuleFile[];
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
@@ -696,6 +721,13 @@ export type PlatformClient = {
   followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Module details on your list (null: a plain list again). */
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** A module's uploaded files and your storage use (owner). Upload with uploadModuleFile (moduleFiles.ts). */
+  listModuleFiles: (listId: string) => Promise<NpcResult<{ items: UploadedModuleFile[]; usedBytes: number; quotaBytes: number }>>;
+  startModuleFileUpload: (listId: string, file: { name: string; mime: string; bytes: number }, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile; chunkSize: number }>>;
+  putModuleFileChunk: (listId: string, fileId: string, offset: number, chunk: Blob, csrfToken?: string) => Promise<NpcResult<{ received: number }>>;
+  completeModuleFileUpload: (listId: string, fileId: string, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile }>>;
+  /** A signed link to one of a module's files, for anyone who may have it; lasting (pictures only) never expires. */
+  getModuleFileLink: (listId: string, fileId: string, options?: { lasting?: boolean }) => Promise<NpcResult<{ url: string; expiresAt: string | null }>>;
   /** Publish a version of your module. skipped: members left out (private). */
   publishModuleVersion: (id: string, fields: { label?: string; changelog?: string }, csrfToken?: string) => Promise<NpcResult<{ version: ModuleVersion; skipped: number }>>;
   /** Relabel or reword one of your module's versions; the versions after. */
@@ -1310,6 +1342,13 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getCommunityList: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}`),
     followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
+    listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
+    startModuleFileUpload: (listId, file, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files`, { json: file, csrfToken }),
+    putModuleFileChunk: (listId, fileId, offset, chunk, csrfToken) =>
+      npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}?offset=${offset}`, { body: new Blob([chunk], { type: "application/octet-stream" }), csrfToken }),
+    completeModuleFileUpload: (listId, fileId, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/complete`, { csrfToken }),
+    getModuleFileLink: (listId, fileId, options) =>
+      npcRequest("GET", `community/lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/link${options?.lasting ? "?lasting=1" : ""}`),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
     getUnpublishedModuleChanges: (id) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/changes`),
     updateModuleVersion: (id, versionId, fields, csrfToken) =>
@@ -1359,3 +1398,4 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
 }
 export * from "./moduleFlow";
 export * from "./moduleBlocks";
+export * from "./moduleFiles";
