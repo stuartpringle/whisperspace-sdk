@@ -1,5 +1,5 @@
 import type { ModuleStyle } from "./moduleStyle";
-import type { Campaign, CampaignModule, CampaignProgressChange, CampaignState, CampaignSummary } from "./campaign";
+import type { Campaign, CampaignJoinPreview, CampaignModule, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -760,9 +760,21 @@ export type PlatformClient = {
   changeCampaignProgress: (id: string, change: CampaignProgressChange, csrfToken?: string) => Promise<NpcResult<{ module: CampaignModule; revision: number }>>;
   /** GM: a new invite code (the old one stops working), or null to turn invites off. */
   setCampaignInvite: (id: string, on: boolean, csrfToken?: string) => Promise<NpcResult<{ code: string | null }>>;
-  joinCampaign: (code: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
-  /** Player: play one of your own saved characters in the campaign (null: none). */
-  setCampaignCharacter: (id: string, characterId: string | null, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** What an invite code opens, and the seats someone could take (one the GM added for them). */
+  previewCampaignJoin: (code: string) => Promise<NpcResult<CampaignJoinPreview>>;
+  /** Join with the code, taking an open seat (seatId) or a new one. */
+  joinCampaign: (code: string, csrfToken?: string, seatId?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** Player: play one of your own saved characters ({ characterId }, null: none), or a pregen ({ pregenId }: copied into your characters). */
+  setCampaignCharacter: (id: string, pick: { characterId: string | null } | { pregenId: string }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM: a seat for a player who doesn't sign in. */
+  addCampaignSeat: (id: string, name: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM: rename a seat, link it to a VTT player (null unlinks), or give it a character (yours or the seat's player's; null: none). */
+  updateCampaignSeat: (id: string, seatId: string, change: { name?: string; obr?: { id: string; name: string } | null; characterId?: string | null }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM: remove a seat (a player with an account in it leaves the campaign). */
+  removeCampaignSeat: (id: string, seatId: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** GM (the VTT): record something shown to players, for them to read again. */
+  addCampaignShown: (id: string, item: Omit<CampaignShown, "id" | "at">, csrfToken?: string) => Promise<NpcResult<{ item: CampaignShown }>>;
+  removeCampaignShown: (id: string, itemId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   /** GM removes a player; a player passes their own id to leave. */
   removeCampaignMember: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   deleteCampaign: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
@@ -1396,8 +1408,14 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     updateCampaign: (id, fields, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
     changeCampaignProgress: (id, change, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/progress`, { json: change, csrfToken }),
     setCampaignInvite: (id, on, csrfToken) => npcRequest(on ? "POST" : "DELETE", `campaigns/${encodeURIComponent(id)}/invite`, { csrfToken }),
-    joinCampaign: (code, csrfToken) => npcRequest("POST", "campaigns/join", { json: { code }, csrfToken }),
-    setCampaignCharacter: (id, characterId, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/character`, { json: { characterId }, csrfToken }),
+    previewCampaignJoin: (code) => npcRequest("GET", `campaigns/join?code=${encodeURIComponent(code)}`),
+    joinCampaign: (code, csrfToken, seatId) => npcRequest("POST", "campaigns/join", { json: { code, ...(seatId ? { seatId } : {}) }, csrfToken }),
+    setCampaignCharacter: (id, pick, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/character`, { json: pick, csrfToken }),
+    addCampaignSeat: (id, name, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/seats`, { json: { name }, csrfToken }),
+    updateCampaignSeat: (id, seatId, change, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/seats/${encodeURIComponent(seatId)}`, { json: change, csrfToken }),
+    removeCampaignSeat: (id, seatId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/seats/${encodeURIComponent(seatId)}`, { csrfToken }),
+    addCampaignShown: (id, item, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/shown`, { json: item, csrfToken }),
+    removeCampaignShown: (id, itemId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/shown/${encodeURIComponent(itemId)}`, { csrfToken }),
     removeCampaignMember: (id, userId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { csrfToken }),
     deleteCampaign: (id, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}`, { csrfToken }),
     getModuleFileLink: (listId, fileId, options) =>

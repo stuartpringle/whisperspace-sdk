@@ -1,7 +1,9 @@
-// Campaigns (rules-api campaigns.php): a GM's long-running game. Players join with an invite code
-// and attach a character; the campaign keeps long-term progress (modules being run, quests, the
-// session log and milestones, faction standing, GM notes). Live play state (clocks, the round)
-// stays in the VTT room; the VTT records progress here as clues are found and sections finished.
+// Campaigns (rules-api campaigns.php): a GM's long-running game. The table is a list of seats:
+// players who joined with the invite code, or ones the GM added who never sign in, each with a
+// character (their own, or a pregen of the GM's) and, once linked, their VTT player. The campaign
+// keeps long-term progress (modules being run, quests, the session log and milestones, faction
+// standing, GM notes) and what was shown to players at the table. Live play state (clocks, the
+// round) stays in the VTT room; the VTT records progress and what it shows here as it happens.
 
 export type CampaignRole = "gm" | "player";
 export type CampaignQuestStatus = "open" | "done" | "failed";
@@ -12,18 +14,46 @@ export type CampaignQuest = { id: string; title: string; notes?: string; status:
 export type CampaignLogEntry = { id: string; kind: "session" | "milestone"; date: string; title: string; text?: string; shown: boolean };
 /** Standing with a faction, -3 (hostile) to 3 (allied). */
 export type CampaignFaction = { id: string; name: string; standing: number; notes?: string; shown: boolean };
+/** What players may pick: their own characters, the campaign's pregens, or either. */
+export type CampaignCharacterRule = "own" | "pregens" | "either";
+/** A seat as stored (GM's state): `userId` once a player with an account sits in it. */
+export type CampaignSeatRecord = { id: string; name: string; userId?: string; characterId?: string; pregenId?: string; obr?: { id: string; name: string } };
+export type CampaignShownKind = "handout" | "portrait" | "clue";
+/** Something shown to players at the table (by the VTT), for them to read again. `to`: only those VTT players. */
+export type CampaignShown = { id: string; kind: CampaignShownKind; title: string; text?: string; imageUrl?: string; listId?: string; to?: string[]; at: string };
 export type CampaignState = {
   modules: CampaignModule[];
   quests: CampaignQuest[];
   log: CampaignLogEntry[];
   factions: CampaignFaction[];
+  /** GM's view only (changed through the seat routes, not whole-state saves). */
+  seats?: CampaignSeatRecord[];
+  characterRule: CampaignCharacterRule;
+  /** GM's view only: the GM's characters players may pick from (each copied to the player). */
+  pregens?: string[];
+  /** Newest last; players get what was shown to all, or to their VTT player. */
+  shown: CampaignShown[];
   /** The GM's own notes (never sent to players). */
   notes?: string;
 };
 /** What players get of a module: which ones are being run, without progress. */
 export type CampaignPlayerModule = Pick<CampaignModule, "listId"> & Partial<CampaignModule>;
 
-export type CampaignPlayer = { userId: string; name: string | null; joinedAt: string; character: { id: string; name: string; shared: boolean } | null };
+/** A seat as the campaign shows it. */
+export type CampaignSeat = {
+  id: string;
+  /** What the table calls them (the GM can rename). */
+  name: string;
+  /** The account in this seat, or null: the GM runs it (the player doesn't sign in), or it's open. */
+  userId: string | null;
+  accountName: string | null;
+  /** gmHeld: one of the GM's characters (a pregen the GM holds for them); shared: public, so anyone can open it. */
+  character: { id: string; name: string; gmHeld: boolean; shared: boolean } | null;
+  pregenId?: string;
+  /** GM only: the VTT player in this seat. */
+  obr?: { id: string; name: string };
+};
+export type CampaignPregen = { id: string; name: string; taken: boolean };
 export type Campaign = {
   id: string;
   name: string;
@@ -33,9 +63,14 @@ export type Campaign = {
   revision: number;
   state: CampaignState;
   gm: { userId: string; name: string | null };
-  players: CampaignPlayer[];
+  seats: CampaignSeat[];
+  /** The pregens (GM; players when the rule allows them). */
+  pregens: CampaignPregen[];
+  limits: { seats: number };
   /** GM only: the invite code (null: invites off). */
   inviteCode?: string | null;
+  /** Players: their seat. */
+  mySeatId?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -52,9 +87,19 @@ export type CampaignProgressChange = {
 
 export const CAMPAIGN_STANDING_LABEL: Record<number, string> = { [-3]: "Hostile", [-2]: "Unfriendly", [-1]: "Wary", 0: "Neutral", 1: "Friendly", 2: "Trusted", 3: "Allied" };
 export const CAMPAIGN_QUEST_STATUS_LABEL: Record<CampaignQuestStatus, string> = { open: "Open", done: "Done", failed: "Failed" };
-export const CAMPAIGN_LIMITS = { modules: 10, quests: 100, log: 200, factions: 40, text: 4000, notes: 20000, players: 12 } as const;
+export const CAMPAIGN_CHARACTER_RULE_LABEL: Record<CampaignCharacterRule, string> = { either: "Their own or a pregen", own: "Their own characters", pregens: "Pick from the pregens" };
+/** Seats: 12, or 48 when the GM has paid for anything (the campaign's `limits.seats` says which). */
+export const CAMPAIGN_LIMITS = { modules: 10, quests: 100, log: 200, factions: 40, text: 4000, notes: 20000, pregens: 30, seatsFree: 12, seatsPaid: 48 } as const;
 
-export const emptyCampaignState = (): CampaignState => ({ modules: [], quests: [], log: [], factions: [] });
+export const emptyCampaignState = (): CampaignState => ({ modules: [], quests: [], log: [], factions: [], seats: [], characterRule: "either", pregens: [], shown: [] });
+
+/** A join link's preview (GET /campaigns/join?code=): the campaign, and seats someone could take. */
+export type CampaignJoinPreview = { campaign: { id: string; name: string; gm: string | null }; member: boolean; seats: Array<{ id: string; name: string }> };
+
+/** The seat linked to a VTT player, if any. */
+export function campaignSeatForVttPlayer(campaign: Pick<Campaign, "seats">, vttPlayerId: string): CampaignSeat | null {
+  return campaign.seats.find((s) => s.obr?.id === vttPlayerId) ?? null;
+}
 export const newCampaignItemId = (): string => Math.random().toString(36).slice(2, 12);
 /** "ABCDE-FGHJK": an invite code as people read it out. */
 export const formatInviteCode = (code: string): string => (code.length === 10 ? `${code.slice(0, 5)}-${code.slice(5)}` : code);
