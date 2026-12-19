@@ -3,15 +3,27 @@
 import type { MapPin, ModuleDetails, ModuleFile, ModuleFileKind, ModuleSection, NpcResult, PlatformClient, UploadedModuleFile } from "./platformClient";
 
 /** What can be uploaded (the API's MODULE_FILE_TYPES): mime => label and largest size. */
-export const MODULE_FILE_TYPES: Record<string, { label: string; maxBytes: number; image: boolean }> = {
-  "application/pdf": { label: "PDF", maxBytes: 300 * 1024 * 1024, image: false },
-  "image/png": { label: "PNG picture", maxBytes: 50 * 1024 * 1024, image: true },
-  "image/jpeg": { label: "JPEG picture", maxBytes: 50 * 1024 * 1024, image: true },
-  "image/webp": { label: "WebP picture", maxBytes: 50 * 1024 * 1024, image: true },
+export const MODULE_FILE_TYPES: Record<string, { label: string; maxBytes: number; image: boolean; ext: string }> = {
+  "application/pdf": { label: "PDF", maxBytes: 300 * 1024 * 1024, image: false, ext: "pdf" },
+  "image/png": { label: "PNG picture", maxBytes: 50 * 1024 * 1024, image: true, ext: "png" },
+  "image/jpeg": { label: "JPEG picture", maxBytes: 50 * 1024 * 1024, image: true, ext: "jpg" },
+  "image/webp": { label: "WebP picture", maxBytes: 50 * 1024 * 1024, image: true, ext: "webp" },
+  "font/woff2": { label: "WOFF2 font", maxBytes: 5 * 1024 * 1024, image: false, ext: "woff2" },
+  "font/ttf": { label: "TrueType font", maxBytes: 5 * 1024 * 1024, image: false, ext: "ttf" },
+  "font/otf": { label: "OpenType font", maxBytes: 5 * 1024 * 1024, image: false, ext: "otf" },
 };
-/** For a file input's accept attribute. */
-export const MODULE_FILE_ACCEPT = Object.keys(MODULE_FILE_TYPES).join(",");
-export const MODULE_FILE_KIND_LABEL: Record<ModuleFileKind, string> = { pdf: "PDF", map: "Map", image: "Picture" };
+/** For a file input's accept attribute (types and extensions: browsers name font types differently). */
+export const MODULE_FILE_ACCEPT = [...Object.keys(MODULE_FILE_TYPES), ".woff2", ".ttf", ".otf"].join(",");
+export const MODULE_FILE_KIND_LABEL: Record<ModuleFileKind, string> = { pdf: "PDF", map: "Map", image: "Picture", font: "Font" };
+export const isModuleFont = (mime: string): boolean => mime.startsWith("font/") && !!MODULE_FILE_TYPES[mime];
+
+/** A file's upload type: what the browser says when it's one we take, else from its extension. */
+export function moduleFileMime(file: { name?: string; type: string }): string {
+  if (MODULE_FILE_TYPES[file.type]) return file.type;
+  const ext = (file.name ?? "").toLowerCase().split(".").pop() ?? "";
+  const byExt: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf" };
+  return byExt[ext] ?? file.type;
+}
 /** Grid squares Owlbear assumes (pixels a square) when a map doesn't say. */
 export const MODULE_GRID_DEFAULT = 150;
 
@@ -32,18 +44,18 @@ export function formatBytes(bytes: number): string {
 }
 
 /** Why a file can't be uploaded (type, size), or null. */
-export function moduleFileProblem(file: { type: string; size: number }): string | null {
-  const type = MODULE_FILE_TYPES[file.type];
-  if (!type) return "Only PDFs and PNG, JPEG or WebP pictures can be uploaded.";
+export function moduleFileProblem(file: { name?: string; type: string; size: number }): string | null {
+  const type = MODULE_FILE_TYPES[moduleFileMime(file)];
+  if (!type) return "Only PDFs, PNG, JPEG or WebP pictures, and WOFF2, TTF or OTF fonts can be uploaded.";
   if (file.size > type.maxBytes) return `${type.label}s can be up to ${formatBytes(type.maxBytes)}.`;
   if (file.size < 1) return "That file is empty.";
   return null;
 }
 
-/** A module files-list entry for a new upload: a PDF, or a picture (the author may make it a map). */
+/** A module files-list entry for a new upload: a PDF, a font, or a picture (the author may make it a map). */
 export function moduleFileFromUpload(upload: UploadedModuleFile): ModuleFile {
   const { id, name, mime, bytes, width, height, ai } = upload;
-  return { id, name, mime, bytes, ...(width ? { width, height } : {}), ...(ai ? { ai } : {}), kind: isModuleImage(mime) ? "image" : "pdf" };
+  return { id, name, mime, bytes, ...(width ? { width, height } : {}), ...(ai ? { ai } : {}), kind: isModuleImage(mime) ? "image" : isModuleFont(mime) ? "font" : "pdf" };
 }
 
 /** The module without a file: out of the files list, its blocks, and maps using it as the players' version. */
@@ -75,7 +87,7 @@ export async function uploadModuleFile(
   file: Blob & { name: string },
   options: { csrfToken?: string; onProgress?: (sent: number, total: number) => void; signal?: AbortSignal; retryDelayMs?: number } = {}
 ): Promise<NpcResult<{ file: UploadedModuleFile }>> {
-  const started = await client.startModuleFileUpload(listId, { name: file.name, mime: file.type, bytes: file.size }, options.csrfToken);
+  const started = await client.startModuleFileUpload(listId, { name: file.name, mime: moduleFileMime(file), bytes: file.size }, options.csrfToken);
   if (!started.ok) return started;
   const { file: upload, chunkSize } = started.data;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

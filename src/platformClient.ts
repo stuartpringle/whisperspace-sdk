@@ -1,3 +1,4 @@
+import type { ModuleStyle } from "./moduleStyle";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -168,7 +169,7 @@ export type ModuleSection = {
   leads?: ModuleLead[];
 };
 /** What a module's file is for: the PDF, a map (placed in a scene at its grid size), a picture. */
-export type ModuleFileKind = "pdf" | "map" | "image";
+export type ModuleFileKind = "pdf" | "map" | "image" | "font";
 /**
  * A file in a module (module["files"]). name, mime, bytes, width and height come from the upload;
  * the author gives a title, the kind (pictures: map or image), and for maps the pixels a grid square
@@ -254,6 +255,8 @@ export type ModuleDetails = {
   length?: ModuleLength;
   /** "none" is refused while the module has a picture our AI drew (ModuleFile.ai). */
   aiUse?: ModuleAiUse;
+  /** The print style (moduleStyle.ts); left out: the house style. */
+  style?: Partial<ModuleStyle>;
   /** For the GM: what's really going on. */
   synopsis?: string;
   background?: string;
@@ -1423,3 +1426,5 @@ export * from "./moduleBlocks";
 export * from "./moduleFiles";
 export * from "./pdfText";
 export * from "./moduleTemplates";
+export * from "./moduleStyle";
+export * from "./moduleDocument";

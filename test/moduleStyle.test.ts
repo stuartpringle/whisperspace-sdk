@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  DEFAULT_MODULE_STYLE, MODULE_HOUSE_STYLES, MODULE_TEXT_ROLES, cleanModuleStyle, moduleStyleCssVars, moduleStyleFromText, moduleStyleToText,
+} from "../src/moduleStyle";
+import { moduleFileMime, moduleFileProblem, moduleFileFromUpload } from "../src/moduleFiles";
+
+test("house styles are already clean", () => {
+  for (const s of MODULE_HOUSE_STYLES) assert.deepEqual(cleanModuleStyle(s), s);
+});
+
+test("style text round-trips", () => {
+  for (const s of MODULE_HOUSE_STYLES) {
+    const { style, unknown } = moduleStyleFromText(moduleStyleToText(s));
+    assert.deepEqual(unknown, []);
+    assert.deepEqual(style, s);
+  }
+});
+
+test("style text: partial files fill from the base, odd values are checked", () => {
+  const { style, unknown } = moduleStyleFromText(`# Whisperspace module style
+name: Mine
+page: Letter, margin 99mm, 1 column
+accent: #ABCDEF
+
+## Heading 1
+font: Comic Sans
+size: 200pt
+weight: bold
+capitals: no
+
+## Read aloud
+box: none
+
+## Footnotes
+font: Inter
+nonsense line
+`);
+  assert.equal(style.name, "Mine");
+  assert.deepEqual(style.page, { size: "letter", margin: 40, columns: 1 });
+  assert.equal(style.accent, "#abcdef");
+  assert.equal(style.roles.heading1.font, DEFAULT_MODULE_STYLE.roles.heading1.font);
+  assert.equal(style.roles.heading1.size, 72);
+  assert.equal(style.roles.heading1.weight, 700);
+  assert.equal(style.roles.heading1.uppercase, false);
+  assert.equal(style.roles.readAloud.background, null);
+  assert.deepEqual(style.roles.body, DEFAULT_MODULE_STYLE.roles.body);
+  assert.deepEqual(unknown, ["## Footnotes", "font: Inter", "nonsense line"]);
+});
+
+test("style JSON and font files", () => {
+  const { style } = moduleStyleFromText(JSON.stringify({ roles: { body: { font: "file:abc-123", size: "11" } } }));
+  assert.equal(style.roles.body.font, "file:abc-123");
+  assert.equal(style.roles.body.size, 11);
+  assert.deepEqual(moduleStyleFromText("{nope").unknown, ["Not valid JSON."]);
+});
+
+test("css vars cover every role", () => {
+  const vars = moduleStyleCssVars(DEFAULT_MODULE_STYLE);
+  for (const r of MODULE_TEXT_ROLES) assert.ok(vars[`--ms-${r}-font`]);
+  assert.equal(vars["--ms-readAloud-style"], "italic");
+  assert.equal(vars["--ms-body-bg"], "transparent");
+});
+
+test("font uploads", () => {
+  assert.equal(moduleFileMime({ name: "Brand.WOFF2", type: "" }), "font/woff2");
+  assert.equal(moduleFileMime({ name: "x.ttf", type: "application/x-font-ttf" }), "font/ttf");
+  assert.equal(moduleFileProblem({ name: "x.otf", type: "", size: 10 }), null);
+  assert.match(moduleFileProblem({ name: "x.otf", type: "", size: 6 * 1024 * 1024 }) ?? "", /up to/);
+  assert.equal(moduleFileFromUpload({ id: "f", name: "x.ttf", mime: "font/ttf", bytes: 3 } as any).kind, "font");
+});
