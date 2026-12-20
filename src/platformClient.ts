@@ -245,6 +245,12 @@ export const MODULE_LENGTH_LABEL: Record<ModuleLength, string> = {
 export const MODULE_AI_USES = ["none", "some"] as const;
 export type ModuleAiUse = (typeof MODULE_AI_USES)[number];
 export const MODULE_AI_USE_LABEL: Record<ModuleAiUse, string> = { none: "Made without AI", some: "Contains AI-generated content" };
+/**
+ * Mature: the author's flag for content that would be rated 18A as a film or M as a video game
+ * (Badge Licence 5). Shown first on the card and the export's first page; Find Modules can hide it.
+ */
+export const MODULE_MATURE_LABEL = "Mature";
+export const MODULE_MATURE_HINT = "Would be rated 18A as a film or M as a video game: graphic violence, gore, strong horror, drug use or self-harm, for example.";
 /** With "some": the author's short note on what AI was used for (AI use policy), shown beside the label. */
 export const MODULE_AI_NOTE_MAX = 200;
 /** Module details on a list (modules.php). */
@@ -260,6 +266,8 @@ export type ModuleDetails = {
   aiUse?: ModuleAiUse;
   /** What AI was used for (only with aiUse "some"; up to MODULE_AI_NOTE_MAX characters). */
   aiNote?: string;
+  /** Mature content (MODULE_MATURE_HINT); left out: not mature. */
+  mature?: boolean;
   /** The print style (moduleStyle.ts); left out: the house style. */
   style?: Partial<ModuleStyle>;
   /** For the GM: what's really going on. */
@@ -274,7 +282,7 @@ export type ModuleDetails = {
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
-export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote">;
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote" | "mature">;
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -339,11 +347,11 @@ export function moduleAiText(module: Pick<ModuleCard, "aiUse" | "aiNote">): stri
   return note ? `${MODULE_AI_USE_LABEL[module.aiUse]} (${note})` : MODULE_AI_USE_LABEL[module.aiUse];
 }
 
-/** "One-shot · Enemy tier 1–3 · 3–5 players · Made without AI" (tiers are the NPCs', 0–5). */
+/** "Mature · One-shot · Enemy tier 1–3 · 3–5 players · Made without AI" (tiers are the NPCs', 0–5). */
 export function moduleFacts(module: ModuleCard): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
+  return [module.mature ? MODULE_MATURE_LABEL : null, module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -745,7 +753,7 @@ export type PlatformClient = {
   setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
   /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
   /** Public lists; type: only modules, or only plain lists. */
-  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; ai?: "none"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; ai?: "none"; mature?: "hide"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
   getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
@@ -1398,6 +1406,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       if (options.type) query.set("type", options.type);
       if (options.length) query.set("length", options.length);
       if (options.ai) query.set("ai", options.ai);
+      if (options.mature) query.set("mature", options.mature);
       if (options.limit != null) query.set("limit", String(options.limit));
       if (options.offset != null) query.set("offset", String(options.offset));
       const qs = query.toString();
