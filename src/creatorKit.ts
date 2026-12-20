@@ -4,13 +4,13 @@
 // module: a footer on every page (on unless turned off), and on the first page the licence notice
 // and the "Compatible with Whisperspace" badge (on unless turned off).
 //
-// CREATOR_KIT_LIVE: the licence wording hasn't had a lawyer's read. Until Stuart says it's final,
-// nothing prints the notice or the badge (the options are there, and default on).
+// CREATOR_KIT_LIVE: on since 20 December 2026 (Stuart's go-ahead; the lawyer's read of the licence
+// wording waits until pre-release). Turning it off stops the export printing the notice and badge.
 import { CREATOR_BADGE } from "./creatorBadge";
 
 export { CREATOR_BADGE } from "./creatorBadge";
 
-export const CREATOR_KIT_LIVE = false;
+export const CREATOR_KIT_LIVE = true;
 
 export const CREATOR_LICENSOR = "Stuart Pringle";
 export const BADGE_LICENCE_VERSION = "1.0";
