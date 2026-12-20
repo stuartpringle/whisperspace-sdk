@@ -760,8 +760,9 @@ export type PlatformClient = {
   followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Module details on your list (null: a plain list again). */
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
-  /** A module's uploaded files and your storage use (owner). Upload with uploadModuleFile (moduleFiles.ts). */
-  listModuleFiles: (listId: string) => Promise<NpcResult<{ items: UploadedModuleFile[]; usedBytes: number; quotaBytes: number }>>;
+  /** A module's uploaded files, your storage use and limits (owner; pdfMaxBytes: the largest PDF your
+   * account may upload). Upload with uploadModuleFile (moduleFiles.ts). */
+  listModuleFiles: (listId: string) => Promise<NpcResult<{ items: UploadedModuleFile[]; usedBytes: number; quotaBytes: number; pdfMaxBytes?: number }>>;
   startModuleFileUpload: (listId: string, file: { name: string; mime: string; bytes: number }, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile; chunkSize: number }>>;
   putModuleFileChunk: (listId: string, fileId: string, offset: number, chunk: Blob, csrfToken?: string) => Promise<NpcResult<{ received: number }>>;
   completeModuleFileUpload: (listId: string, fileId: string, csrfToken?: string) => Promise<NpcResult<{ file: UploadedModuleFile }>>;

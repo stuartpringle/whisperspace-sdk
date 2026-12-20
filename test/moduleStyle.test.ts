@@ -67,6 +67,10 @@ test("font uploads", () => {
   assert.equal(moduleFileMime({ name: "x.ttf", type: "application/x-font-ttf" }), "font/ttf");
   assert.equal(moduleFileProblem({ name: "x.otf", type: "", size: 10 }), null);
   assert.match(moduleFileProblem({ name: "x.otf", type: "", size: 6 * 1024 * 1024 }) ?? "", /up to/);
+  // PDFs: the account's limit when given (free accounts 100 MB), else the supporters' 300 MB.
+  const pdf150 = { name: "book.pdf", type: "application/pdf", size: 150 * 1024 * 1024 };
+  assert.equal(moduleFileProblem(pdf150), null);
+  assert.equal(moduleFileProblem(pdf150, 100 * 1024 * 1024), "PDFs can be up to 100 MB.");
   assert.equal(moduleFileFromUpload({ id: "f", name: "x.ttf", mime: "font/ttf", bytes: 3 } as any).kind, "font");
 });
 

@@ -2,7 +2,8 @@
 // list that the builder editor, the builder view and the Owlbear Module tab share.
 import type { MapPin, ModuleDetails, ModuleFile, ModuleFileKind, ModuleSection, NpcResult, PlatformClient, UploadedModuleFile } from "./platformClient";
 
-/** What can be uploaded (the API's MODULE_FILE_TYPES): mime => label and largest size. */
+/** What can be uploaded (the API's MODULE_FILE_TYPES): mime => label and largest size (PDFs: for
+ * supporters; free accounts get listModuleFiles' pdfMaxBytes). */
 export const MODULE_FILE_TYPES: Record<string, { label: string; maxBytes: number; image: boolean; ext: string }> = {
   "application/pdf": { label: "PDF", maxBytes: 300 * 1024 * 1024, image: false, ext: "pdf" },
   "image/png": { label: "PNG picture", maxBytes: 50 * 1024 * 1024, image: true, ext: "png" },
@@ -43,11 +44,13 @@ export function formatBytes(bytes: number): string {
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 }
 
-/** Why a file can't be uploaded (type, size), or null. */
-export function moduleFileProblem(file: { name?: string; type: string; size: number }): string | null {
-  const type = MODULE_FILE_TYPES[moduleFileMime(file)];
+/** Why a file can't be uploaded (type, size), or null. pdfMaxBytes: the account's PDF limit (listModuleFiles). */
+export function moduleFileProblem(file: { name?: string; type: string; size: number }, pdfMaxBytes?: number): string | null {
+  const mime = moduleFileMime(file);
+  const type = MODULE_FILE_TYPES[mime];
   if (!type) return "Only PDFs, PNG, JPEG or WebP pictures, and WOFF2, TTF or OTF fonts can be uploaded.";
-  if (file.size > type.maxBytes) return `${type.label}s can be up to ${formatBytes(type.maxBytes)}.`;
+  const max = mime === "application/pdf" && pdfMaxBytes ? pdfMaxBytes : type.maxBytes;
+  if (file.size > max) return `${type.label}s can be up to ${formatBytes(max)}.`;
   if (file.size < 1) return "That file is empty.";
   return null;
 }
