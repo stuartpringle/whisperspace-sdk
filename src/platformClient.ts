@@ -207,7 +207,16 @@ export type UploadedModuleFile = { id: string; name: string; mime: string; bytes
 export type ModuleMapJob = { id: string; status: "queued" | "running" | "done" | "failed"; title: string; squares: number; error: string | null; createdAt: string; file?: UploadedModuleFile };
 export type ModuleMapAspect = "landscape" | "square" | "portrait";
 /** A module member a section uses. */
-export type ModuleMemberRef = { type: "npc" | "homebrew"; id: string };
+export type ModuleMemberRef = { type: "npc" | "homebrew" | "official"; id: string };
+/** Kinds of official rules entries a list or module can hold. */
+export type OfficialEntryKind = "weapon" | "armour" | "item" | "cyberware" | "narcotic" | "rig" | "software" | "feat" | "nanomancy" | "empathy" | "loottable";
+/** An official entry's key in a list: "<kind>:<id>" (the rules data's id). */
+export const officialKey = (kind: OfficialEntryKind, id: string): string => `${kind}:${id}`;
+/** The kind and id of an official entry's key, or null for anything else. */
+export function parseOfficialKey(key: string): { kind: OfficialEntryKind; id: string } | null {
+  const m = /^(weapon|armour|item|cyberware|narcotic|rig|software|feat|nanomancy|empathy|loottable):([A-Za-z0-9_.-]{1,80})$/.exec(key);
+  return m ? { kind: m[1] as OfficialEntryKind, id: m[2] } : null;
+}
 /**
  * One piece of a section, in order: GM notes (`text`), text to read out (`readAloud`, the handout
  * Markdown subset), a clue (needs the "paths" tool to show), a module member (`member`), or one of
@@ -310,6 +319,8 @@ export type UnpublishedModuleChanges = ModuleChanges & { since: ModuleVersion | 
  * they follow, else the latest), that version, and the latest. Browsing has only isModule.
  */
 export type ModuleFields = {
+  /** Official rules entries in it, by key "<kind>:<id>" (officialKey): gear, feats, loot tables. A followed module's are its version's. */
+  official?: string[];
   module?: ModuleDetails | null;
   version?: ModuleVersion | null;
   latestVersion?: ModuleVersion | null;
@@ -590,8 +601,11 @@ export type PlatformClientHttpError = Error & { status?: number };
 export type AdminCharacterSummary = {
   id: string;
   name: string;
+  visibility?: "public" | "private";
   created_at: string;
   updated_at: string;
+  /** Who made it, by display name (never email); null for characters from before accounts. */
+  owner?: { id: string; displayName: string | null } | null;
 };
 
 export type AdminCharacterListResponse = {
@@ -714,7 +728,8 @@ export type PlatformClient = {
   getAccountPreferences: () => Promise<NpcResult<{ preferences: AccountPreferences }>>;
   /** Sets the keys given (null removes one) and keeps the rest; returns them all. Errors: invalid_preferences, preferences_too_large. */
   updateAccountPreferences: (changes: Record<string, unknown | null>, csrfToken?: string) => Promise<NpcResult<{ preferences: AccountPreferences }>>;
-  listAdminCharacters: () => Promise<AdminCharacterListResponse>;
+  /** Admin: everyone's characters, newest first. q: a character's name, an owner's display name, or exactly their email. */
+  listAdminCharacters: (options?: { q?: string; limit?: number; offset?: number }) => Promise<AdminCharacterListResponse>;
   /** Admin: deletes every character. Needs the session's CSRF token (or the master API key). */
   deleteAllCharacters: (csrfToken?: string) => Promise<AdminDeleteAllResponse>;
   listCharacters: () => Promise<CharacterSummary[]>;
@@ -783,6 +798,8 @@ export type PlatformClient = {
   copyNpc: (id: string, csrfToken?: string, options?: { list?: string }) => Promise<NpcResult<NpcEnvelope>>;
   /** Tokens are cropped round with a ring frame unless `options.frame` is false (an already-finished token). */
   uploadNpcImage: (id: string, kind: NpcImageKind, image: Blob, csrfToken?: string, options?: { frame?: boolean }) => Promise<NpcResult<NpcEnvelope>>;
+  /** A character's portrait or token, sized as NPCs' are (tokens framed unless frame: false); returns its URL for the record's images. */
+  uploadCharacterImage: (kind: NpcImageKind, image: Blob, csrfToken?: string, options?: { frame?: boolean }) => Promise<NpcResult<{ url: string }>>;
   deleteNpcImage: (id: string, kind: NpcImageKind, csrfToken?: string) => Promise<NpcResult<NpcEnvelope>>;
   /** Admin: queue an AI-generated image; `prompt` is the subject (see buildNpcImagePrompt). */
   generateNpcImage: (id: string, kind: NpcImageKind, prompt: string, csrfToken?: string) => Promise<NpcResult<{ job: NpcImageJob }>>;
@@ -798,8 +815,8 @@ export type PlatformClient = {
   generateNpcs: (input: NpcGenerateInput, csrfToken?: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
-  /** Your lists by name (given an NPC id, or { homebrew: id }, each says whether it holds it), and the public lists you follow. */
-  listNpcLists: (contains?: string | { homebrew: string }) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
+  /** Your lists by name (given an NPC id, { homebrew: id } or { official: key }, each says whether it holds it), and the public lists you follow. */
+  listNpcLists: (contains?: string | { homebrew: string } | { official: string }) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
   /** Public lists need a display name (`409 display_name_required`). */
   createNpcList: (fields: { name: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   updateNpcList: (id: string, fields: { name?: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
@@ -813,6 +830,9 @@ export type PlatformClient = {
   /** Lists hold homebrew gear and feats too: any entry you can see. */
   addHomebrewToList: (listId: string, homebrewId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   removeHomebrewFromList: (listId: string, homebrewId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  /** And official rules entries, by key (officialKey). Errors: invalid_official_key, list_full. */
+  addOfficialToList: (listId: string, key: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
+  removeOfficialFromList: (listId: string, key: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Adds and removes many NPCs at once (up to 500 ids each); NPCs you can't see are skipped. */
   changeNpcListMembers: (
     listId: string,
@@ -1265,8 +1285,14 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     deleteAccount: (input, csrfToken) => npcRequest("DELETE", "auth/account", { json: input, csrfToken }),
     getAccountPreferences: () => npcRequest("GET", "account/preferences"),
     updateAccountPreferences: (changes, csrfToken) => npcRequest("PATCH", "account/preferences", { json: { preferences: changes }, csrfToken }),
-    listAdminCharacters: () =>
-      requestJson("GET", buildUrl(characterApiBase, "admin/characters")),
+    listAdminCharacters: (options = {}) => {
+      const query = new URLSearchParams();
+      if (options.q) query.set("q", options.q);
+      if (options.limit !== undefined) query.set("limit", String(options.limit));
+      if (options.offset !== undefined) query.set("offset", String(options.offset));
+      const qs = query.toString();
+      return requestJson("GET", buildUrl(characterApiBase, `admin/characters${qs ? `?${qs}` : ""}`));
+    },
     deleteAllCharacters: (csrfToken) =>
       requestJson(
         "DELETE",
@@ -1465,6 +1491,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     uploadNpcImage: (id, kind, image, csrfToken, options = {}) =>
       npcRequest("POST", npcPath(id, `/images/${kind}${options.frame === false ? "?frame=0" : ""}`), { body: image, csrfToken }),
     deleteNpcImage: (id, kind, csrfToken) => npcRequest("DELETE", npcPath(id, `/images/${kind}`), { csrfToken }),
+    uploadCharacterImage: (kind, image, csrfToken, options = {}) =>
+      npcRequest("POST", `characters/media?kind=${kind}${options.frame === false ? "&frame=0" : ""}`, { body: image, csrfToken }),
     generateNpcImage: (id, kind, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, `/images/${kind}/generate`), { json: { prompt }, csrfToken }),
     getNpcImageJobs: (id) => npcRequest("GET", npcPath(id, "/image-jobs")),
@@ -1475,9 +1503,11 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         "GET",
         typeof contains === "string"
           ? `npc-lists?npc=${encodeURIComponent(contains)}`
-          : contains
+          : contains && "homebrew" in contains
             ? `npc-lists?homebrew=${encodeURIComponent(contains.homebrew)}`
-            : "npc-lists"
+            : contains
+              ? `npc-lists?official=${encodeURIComponent(contains.official)}`
+              : "npc-lists"
       ),
     createNpcList: (fields, csrfToken) => npcRequest("POST", "npc-lists", { json: fields, csrfToken }),
     updateNpcList: (id, fields, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
@@ -1491,6 +1521,10 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/homebrew/${encodeURIComponent(homebrewId)}`, { csrfToken }),
     removeHomebrewFromList: (listId, homebrewId, csrfToken) =>
       npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/homebrew/${encodeURIComponent(homebrewId)}`, { csrfToken }),
+    addOfficialToList: (listId, key, csrfToken) =>
+      npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/official/${encodeURIComponent(key)}`, { csrfToken }),
+    removeOfficialFromList: (listId, key, csrfToken) =>
+      npcRequest("DELETE", `npc-lists/${encodeURIComponent(listId)}/official/${encodeURIComponent(key)}`, { csrfToken }),
     changeNpcListMembers: (listId, change, csrfToken) =>
       npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/npcs`, { json: change, csrfToken }),
     setDisplayName: (displayName, csrfToken) => npcRequest("PUT", "account/display-name", { json: { displayName }, csrfToken }),

@@ -523,6 +523,18 @@
         "type": "string"
       }
     },
+    "images": {
+      "type": "object",
+      "properties": {
+        "portrait": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "createdAt": {
       "type": "string"
     },

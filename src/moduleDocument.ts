@@ -1,6 +1,7 @@
 // A module laid out as a document: the order and text roles of everything in it, which the
 // builder's print view (Save as PDF, in the module's print style) and the Markdown export both
-// render. Pure: the caller fetches the NPCs (with their stat-block text) and homebrew first.
+// render. Pure: the caller fetches the NPCs (with their stat-block text) and homebrew, and looks up
+// official entries, first.
 //
 // Layout: title and facts; blurb; for the GM (synopsis, background); ways in (hooks); how it fits
 // together (flowchart, when sections link up); clocks; each section in order (its blocks, map-key
@@ -41,6 +42,8 @@ export type ModuleDocumentInput = {
   module: ModuleDetails;
   npcs: Map<string, ModuleDocNpc>;
   homebrew: Map<string, ModuleDocHomebrew>;
+  /** Official rules entries in it (gear, feats, loot tables) by key "<kind>:<id>", resolved by the caller from the rules data. */
+  official?: Map<string, ModuleDocHomebrew>;
   /** The creator licence notice and SRD credit at the end (style.page.notice); printed once CREATOR_KIT_LIVE. */
   notice?: boolean;
 };
@@ -53,6 +56,13 @@ const INLINE_KINDS = new Set<HomebrewKind>(["handout", "rolltable", "loottable",
 
 export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
   const { module, npcs, homebrew } = input;
+  // Homebrew and official entries by member key ("homebrew:<id>", "official:<kind>:<id>"): shown alike.
+  const entries = new Map<string, ModuleDocHomebrew>([
+    ...[...homebrew].map(([id, h]) => [moduleMemberKey({ type: "homebrew", id }), h] as const),
+    ...[...(input.official ?? new Map())].map(([id, h]) => [moduleMemberKey({ type: "official", id }), h] as const),
+  ]);
+  const usedInline = new Set<string>(module.sections.flatMap((s) => s.blocks.flatMap((b) => (b.type === "member" && b.member.type !== "npc" ? [moduleMemberKey(b.member)] : []))));
+  for (const hook of module.hooks ?? []) if (hook.handoutId) usedInline.add(moduleMemberKey({ type: "homebrew", id: hook.handoutId }));
   const out: ModuleDocBlock[] = [];
   const paths = moduleHasTool(module, "paths");
   const mapKey = moduleHasTool(module, "mapkey");
@@ -125,7 +135,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
           npcUses.set(block.member.id, [...(npcUses.get(block.member.id) ?? []), section.title]);
           out.push({ kind: "text", role: "sidebar", label: "NPC", text: `${npc.record.name} (tier ${npc.record.tier}; stat block under NPCs)` });
         } else {
-          const h = homebrew.get(block.member.id);
+          const h = entries.get(key);
           if (!h) continue;
           if (INLINE_KINDS.has(h.kind)) out.push(...homebrewBlocks(h));
           else {
@@ -152,7 +162,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
     }
   }
 
-  const gear = [...homebrew.entries()].filter(([, h]) => !INLINE_KINDS.has(h.kind) || !isUsedInline(module, h, homebrew));
+  const gear = [...entries].filter(([key, h]) => !INLINE_KINDS.has(h.kind) || !usedInline.has(key));
   if (gear.length) {
     out.push({ kind: "heading", level: 2, text: "Gear and feats" });
     for (const [, h] of gear.sort((a, b) => a[1].name.localeCompare(b[1].name))) {
@@ -182,11 +192,6 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
 }
 
 const isPlayerVersion = (module: ModuleDetails, fileId: string) => (module.files ?? []).some((f) => f.playerFileId === fileId);
-/** Whether an inline kind (handout, table, encounter) appears in a section or hook, so it was printed there. */
-function isUsedInline(module: ModuleDetails, h: ModuleDocHomebrew, homebrew: Map<string, ModuleDocHomebrew>): boolean {
-  const id = [...homebrew.entries()].find(([, v]) => v === h)?.[0];
-  return !!id && (module.sections.some((s) => s.blocks.some((b) => b.type === "member" && b.member.type === "homebrew" && b.member.id === id)) || !!module.hooks?.some((k) => k.handoutId === id));
-}
 
 function imageBlocks(file: ModuleFile, sections: ModuleSection[], mapKey: boolean, display?: ModulePictureDisplay): ModuleDocBlock[] {
   const pins = mapKey ? (file.pins ?? []).map((pin, i) => ({ n: i + 1, x: pin.x, y: pin.y, text: mapPinText(file, pin, sections) })) : [];

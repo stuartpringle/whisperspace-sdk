@@ -223,6 +223,11 @@ export const CharacterRecordV1Schema = {
     indomitable: { type: "boolean" },
     notes: { type: "string" },
     tags: { type: "array", items: { type: "string" } },
+    images: {
+      type: "object",
+      properties: { portrait: { type: "string" }, token: { type: "string" } },
+      additionalProperties: false,
+    },
     createdAt: { type: "string" },
     updatedAt: { type: "string" },
     version: { type: "number", enum: [1] },

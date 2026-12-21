@@ -158,6 +158,8 @@ export type CharacterRecordV1 = {
   indomitable?: boolean;
   notes?: string;
   tags?: string[];
+  /** Pictures (links to the API's media, as NPCs have): a portrait, and a round token for the VTT. */
+  images?: { portrait?: string; token?: string };
   createdAt: string;
   updatedAt: string;
   version: 1;

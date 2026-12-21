@@ -72,3 +72,24 @@ test("markdown", () => {
   assert.match(md, /### Vex\n\n```text\nTier: 2/);
   assert.match(md, /\| 1–3 \| Rain \|/);
 });
+
+test("document: official entries show like homebrew (loot inline, gear in the appendix)", () => {
+  const withOfficial: ModuleDetails = {
+    sections: [{ id: "s1", title: "Stall", blocks: [
+      { id: "a", type: "member", member: { type: "official", id: "weapon:assault-rifle" } },
+      { id: "b", type: "member", member: { type: "official", id: "loottable:dock-crates" } },
+      { id: "c", type: "member", member: { type: "official", id: "feat:missing" } },
+    ] }],
+  };
+  const official = new Map<string, ModuleDocHomebrew>([
+    ["weapon:assault-rifle", { kind: "weapon", name: "Assault Rifle", entry: { name: "Assault Rifle", description: "Standard issue." } }],
+    ["loottable:dock-crates", { kind: "loottable", name: "Dock crates", entry: { name: "Dock crates", rolls: 1, rows: [{ type: "credits", weight: 1, min: 10, max: 10 }] } }],
+    ["feat:quick-draw", { kind: "feat", name: "Quick Draw", entry: { name: "Quick Draw", effect: "Draw fast." } }],
+  ]);
+  const doc = moduleDocument({ title: "Shop", module: withOfficial, npcs: new Map(), homebrew: new Map(), official });
+  const texts = doc.blocks.map((b) => ("text" in b ? b.text : "title" in b ? b.title : ""));
+  assert.ok(texts.includes("Weapon: Assault Rifle (see Gear and feats)"));
+  assert.ok(doc.blocks.some((b) => b.kind === "table" && b.title === "Dock crates"), "loot printed where it's used");
+  const appendix = doc.blocks.slice(doc.blocks.findIndex((b) => b.kind === "heading" && b.text === "Gear and feats"));
+  assert.deepEqual(appendix.filter((b) => b.kind === "heading").map((b) => (b as { text: string }).text), ["Gear and feats", "Assault Rifle (Weapon)", "Quick Draw (Feat)"]);
+});
