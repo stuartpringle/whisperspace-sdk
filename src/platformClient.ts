@@ -481,6 +481,8 @@ export type ModerationTarget = {
   npcType?: string;
   /** list */
   description?: string | null;
+  /** list: true when it is a module (link to the module page) */
+  isModule?: boolean;
 };
 export type ContentReport = {
   id: string;
@@ -526,6 +528,8 @@ export type ReportEmail = {
   resolvedAt: string | null;
   resolution: "handled" | "dismissed" | null;
   review: ModerationReview | null;
+  /** Emailed reports list only: the entries the email names (admins see private ones too), for links. */
+  about?: Array<ModerationTarget & { type: ReportType; id: string }>;
 };
 /** A suspended account: no sharing until `until` (null: closed to sharing, no end date). */
 export type AccountSuspension = { since: string; until: string | null; reason: string | null };
