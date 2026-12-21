@@ -802,6 +802,8 @@ export type PlatformClient = {
   updateNpcList: (id: string, fields: { name?: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Deletes the list only; its NPCs stay. */
   deleteNpcList: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  /** A private copy of your list or module (same members, the module now, copies of its files). Errors: quota_exceeded, hidden. */
+  duplicateNpcList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** Adds any NPC you can see (yours, official, community). */
   addNpcToList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   removeNpcFromList: (listId: string, npcId: string, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
@@ -1477,6 +1479,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     createNpcList: (fields, csrfToken) => npcRequest("POST", "npc-lists", { json: fields, csrfToken }),
     updateNpcList: (id, fields, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
     deleteNpcList: (id, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}`, { csrfToken }),
+    duplicateNpcList: (id, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/duplicate`, { csrfToken }),
     addNpcToList: (listId, npcId, csrfToken) =>
       npcRequest("PUT", `npc-lists/${encodeURIComponent(listId)}/npcs/${encodeURIComponent(npcId)}`, { csrfToken }),
     removeNpcFromList: (listId, npcId, csrfToken) =>
