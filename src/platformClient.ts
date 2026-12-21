@@ -312,6 +312,8 @@ export type CommunityNpcList = {
   name: string;
   description: string | null;
   visibility: NpcListVisibility;
+  /** A moderator hid it: only its owner and admins can open it. */
+  hidden?: boolean;
   author: string | null;
   owned: boolean;
   count: number;
