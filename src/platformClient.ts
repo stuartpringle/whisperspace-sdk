@@ -121,7 +121,7 @@ export type NpcSummary = NpcMeta & {
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
 export type NpcResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; error: string; details?: unknown; current?: NpcRecordV1 };
+  | { ok: false; status: number; error: string; message?: string; details?: unknown; current?: NpcRecordV1 };
 export type NpcImageJobStatus = "queued" | "running" | "done" | "failed";
 /** An AI image generation job (admin only). */
 export type NpcImageJob = {
@@ -1091,18 +1091,25 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       headers["Content-Type"] = init.body.type || "application/octet-stream";
       body = init.body;
     }
-    const res = await fetchImpl(buildUrl(characterApiBase, path), {
-      method,
-      headers,
-      credentials: requestCredentials.character,
-      body,
-    });
+    let res: Response;
+    try {
+      res = await fetchImpl(buildUrl(characterApiBase, path), {
+        method,
+        headers,
+        credentials: requestCredentials.character,
+        body,
+      });
+    } catch {
+      // Offline, or the server couldn't be reached: a result like any other failure.
+      return { ok: false, status: 0, error: "network", message: "Couldn't reach Whisperspace. Check your connection and try again." };
+    }
     const payload = (await readJsonSafe<any>(res)) as any;
     if (res.ok) return { ok: true, data: payload as T };
     return {
       ok: false,
       status: res.status,
       error: typeof payload?.error === "string" ? payload.error : res.statusText || "request_failed",
+      message: typeof payload?.message === "string" ? payload.message : typeof payload?.details?.message === "string" ? payload.details.message : undefined,
       details: payload?.details,
       current: payload?.details?.current ?? payload?.current,
     };
