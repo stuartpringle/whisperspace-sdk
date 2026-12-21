@@ -217,6 +217,12 @@ export function parseOfficialKey(key: string): { kind: OfficialEntryKind; id: st
   const m = /^(weapon|armour|item|cyberware|narcotic|rig|software|feat|nanomancy|empathy|loottable):([A-Za-z0-9_.-]{1,80})$/.exec(key);
   return m ? { kind: m[1] as OfficialEntryKind, id: m[2] } : null;
 }
+/** A name for an official entry's key when its rules entry isn't to hand: "weapon:heavy_rifle" → "Heavy rifle". */
+export function officialKeyName(key: string): string {
+  const id = parseOfficialKey(key)?.id ?? key;
+  const words = id.replace(/[_.-]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : key;
+}
 /**
  * One piece of a section, in order: GM notes (`text`), text to read out (`readAloud`, the handout
  * Markdown subset), a clue (needs the "paths" tool to show), a module member (`member`), or one of

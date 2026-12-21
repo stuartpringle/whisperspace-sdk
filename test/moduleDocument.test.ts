@@ -93,3 +93,12 @@ test("document: official entries show like homebrew (loot inline, gear in the ap
   const appendix = doc.blocks.slice(doc.blocks.findIndex((b) => b.kind === "heading" && b.text === "Gear and feats"));
   assert.deepEqual(appendix.filter((b) => b.kind === "heading").map((b) => (b as { text: string }).text), ["Gear and feats", "Assault Rifle (Weapon)", "Quick Draw (Feat)"]);
 });
+
+test("official keys", async () => {
+  const { officialKey, parseOfficialKey, officialKeyName } = await import("../src/platformClient");
+  assert.equal(officialKey("weapon", "heavy_rifle"), "weapon:heavy_rifle");
+  assert.deepEqual(parseOfficialKey("feat:quick-draw"), { kind: "feat", id: "quick-draw" });
+  assert.equal(parseOfficialKey("pregen:x"), null);
+  assert.equal(parseOfficialKey("weapon:a b"), null);
+  assert.equal(officialKeyName("weapon:heavy_rifle"), "Heavy rifle");
+});
