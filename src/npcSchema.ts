@@ -1,3 +1,4 @@
+import { CONTENT_AI_NOTE_MAX } from "./contentAi";
 import { isPlainObject, validateNode, type SchemaNode } from "./schemaValidate";
 import {
   NPC_COMPETENCY_IDS,
@@ -117,6 +118,8 @@ export const NpcRecordV1Schema = {
     },
     tags: stringArray,
     notes: { type: "string" },
+    aiUse: { type: "string", enum: ["some"] },
+    aiNote: { type: "string" },
     createdAt: { type: "string" },
     updatedAt: { type: "string" },
   },
@@ -159,6 +162,7 @@ export function validateNpcRecordV1(record: unknown): NpcValidationResult {
 
   if (typeof npc.name === "string" && npc.name.trim() === "") errors.push("name must not be empty");
   if (typeof npc.id === "string" && npc.id.trim() === "") errors.push("id must not be empty");
+  if (typeof npc.aiNote === "string" && npc.aiNote.length > CONTENT_AI_NOTE_MAX) errors.push(`aiNote is too long (max ${CONTENT_AI_NOTE_MAX})`);
   if (npc.tactics && typeof npc.tactics.text === "string" && npc.tactics.text.trim() === "") {
     errors.push("tactics.text must not be empty");
   }

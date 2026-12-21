@@ -277,6 +277,9 @@ export type NpcRecordV1 = {
   images?: NpcImages;
   tags?: string[];
   notes?: string;
+  /** The author's word that AI was used (contentAi.ts); with aiNote, what for (up to CONTENT_AI_NOTE_MAX). */
+  aiUse?: "some";
+  aiNote?: string;
   createdAt: string;
   updatedAt: string;
 };

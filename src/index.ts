@@ -24,3 +24,4 @@ export * from "./rollTable";
 export * from "./encounter";
 export * from "./handout";
 export * from "./handoutText";
+export * from "./contentAi";

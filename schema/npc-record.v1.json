@@ -283,6 +283,15 @@
     "notes": {
       "type": "string"
     },
+    "aiUse": {
+      "type": "string",
+      "enum": [
+        "some"
+      ]
+    },
+    "aiNote": {
+      "type": "string"
+    },
     "createdAt": {
       "type": "string"
     },

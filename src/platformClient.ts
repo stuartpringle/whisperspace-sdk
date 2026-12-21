@@ -1,3 +1,4 @@
+import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { ModuleStyle } from "./moduleStyle";
 import type { Campaign, CampaignJoinPreview, CampaignModule, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
@@ -102,6 +103,8 @@ export type NpcMeta = {
   author?: string | null;
   /** Hidden from the community by a moderator (private until an admin restores it). */
   hidden?: boolean;
+  /** What the API knows was made with AI (contentAi.ts); absent: nothing. */
+  aiMade?: ContentAiMade;
 };
 export type NpcEnvelope = { record: NpcRecordV1; meta: NpcMeta };
 export type NpcSummary = NpcMeta & {
@@ -123,6 +126,8 @@ export type NpcSummary = NpcMeta & {
   versionOf?: MyVersionOf;
   /** An AI portrait or token is still queued or being drawn (your NPCs, or any for an admin). */
   imagesPending?: boolean;
+  /** The record's aiUse (its author says AI was used); see aiMade too. */
+  aiUse?: ContentAiUse;
 };
 /** NPC calls return a result instead of throwing, so editors can show validation details and conflicts. */
 export type NpcResult<T> =
@@ -406,6 +411,9 @@ export type HomebrewItem = {
   editable: boolean;
   /** The entry this was copied from. */
   sourceId: string | null;
+  /** The author's word that AI was used (contentAi.ts), and what for. */
+  aiUse?: ContentAiUse;
+  aiNote?: string;
   /** How many others copied it or put it in a list. */
   uses?: number;
   /** scope "lists": your own and followed lists that hold it. */
@@ -484,7 +492,7 @@ export function withMyNpcVersions(listed: NpcSummary[], mine: NpcSummary[]): Npc
   return merged.sort((a, b) => pos(a) - pos(b));
 }
 
-export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility };
+export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; description?: string | null; visibility?: HomebrewVisibility; /** Left out or null: no AI use said. */ aiUse?: ContentAiUse | null; aiNote?: string | null };
 
 /** What can be reported: a community NPC, a homebrew entry or a public NPC list. */
 export type ReportType = "npc" | "homebrew" | "list";
@@ -1632,6 +1640,7 @@ export * from "./moduleBlocks";
 export * from "./moduleFiles";
 export * from "./pdfText";
 export * from "./moduleTemplates";
+export * from "./contentAi";
 export * from "./moduleStyle";
 export * from "./moduleDocument";
 export * from "./creatorKit";
