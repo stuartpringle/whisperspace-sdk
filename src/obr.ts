@@ -18,6 +18,8 @@ export const OBR_TOKEN_KEY_CHARACTER_INSTANCE = `${OBR_EXT_ID}/characterInstance
 export const OBR_TOKEN_KEY_TARGET_TOKEN = `${OBR_EXT_ID}/targetTokenId`;
 export const OBR_TOKEN_KEY_BUILDER_PUBLIC_LINK = `${OBR_EXT_ID}/builderPublicLink`;
 export const OBR_TOKEN_KEY_BUILDER_PUBLIC_EDITED_AT = `${OBR_EXT_ID}/builderPublicEditedAt`;
+/** The builder character's picture a token last took (its link), so later syncs follow it unless someone gave the token another. */
+export const OBR_TOKEN_KEY_BUILDER_PICTURE = `${OBR_EXT_ID}/builderPicture`;
 
 export const OBR_ROOM_KEY_CHARACTER_OWNERS = `${OBR_EXT_ID}/characterOwners`;
 export const OBR_ROOM_KEY_CHARACTER_LOCKS = `${OBR_EXT_ID}/characterLocks`;
