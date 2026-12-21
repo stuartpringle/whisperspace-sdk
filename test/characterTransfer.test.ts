@@ -10,3 +10,15 @@ test("import keeps a character's pictures (links only) and the export file is na
   assert.match(file.name, /\.json$/);
   assert.equal(JSON.parse(file.text).name, "Rook Vale");
 });
+
+test("only the API's own media counts as a character picture", async () => {
+  const { isWhisperspaceMediaUrl } = await import("../src/characterTransfer");
+  const file = "0123456789abcdef0123456789abcdef.webp";
+  assert.equal(isWhisperspaceMediaUrl(`https://rules-api.whisperspace.com/character-api/npc-media/${file}`), true);
+  assert.equal(isWhisperspaceMediaUrl(`http://127.0.0.1:4930/character-api/npc-media/${file}`), true);
+  assert.equal(isWhisperspaceMediaUrl(`http://evil.example/character-api/npc-media/${file}`), false);
+  assert.equal(isWhisperspaceMediaUrl("https://evil.example/x.webp"), false);
+  assert.equal(isWhisperspaceMediaUrl(`https://evil.example/character-api/npc-media/${file}`), false);
+  assert.equal(isWhisperspaceMediaUrl(`https://whisperspace.com.evil.example/character-api/npc-media/${file}`), false);
+  assert.equal(isWhisperspaceMediaUrl(`https://a@b/character-api/npc-media/${file}`), false);
+});

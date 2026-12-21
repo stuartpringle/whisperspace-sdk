@@ -100,6 +100,14 @@ export function normalizeImportedCharacterRecord(raw: unknown): CharacterRecordV
   };
 }
 
+/**
+ * True for a picture the Whisperspace API stores ("https://<…>whisperspace.com/character-api/npc-media/<hash>.webp",
+ * or http on a local test server): what character pictures may show.
+ */
+export function isWhisperspaceMediaUrl(url: unknown): url is string {
+  return typeof url === "string" && /^(https:\/\/([a-z0-9-]+\.)*whisperspace\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)\/character-api\/npc-media\/[a-f0-9]{32}\.webp$/.test(url);
+}
+
 /** A character's pictures from an imported file: the portrait and token links, when they're text. */
 function characterImages(value: unknown): CharacterRecordV1["images"] {
   if (!value || typeof value !== "object") return undefined;
