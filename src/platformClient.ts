@@ -513,7 +513,8 @@ export type ModerationReview = {
   finishedAt: string | null;
 };
 /** absent from APIs before the AI first look. */
-export type ModerationEntry = { type: ReportType; id: string; target: ModerationTarget | null; reports: ContentReport[]; review?: ModerationReview | null };
+/** A reported entry: its reports and the emailed reports filed on it (emails' review is the entry's). */
+export type ModerationEntry = { type: ReportType; id: string; target: ModerationTarget | null; reports: ContentReport[]; emails?: ReportEmail[]; review?: ModerationReview | null };
 /** A report emailed to reports@whisperspace.com (admins see the sender; the AI never does). */
 export type ReportEmail = {
   id: string;
