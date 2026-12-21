@@ -63,7 +63,7 @@ export type CharacterSession = {
    * suspension: set while a moderator has suspended the account (it can't share); absent from older APIs.
    */
   /** hasPassword: false for accounts made with Google that haven't set one (Settings → Set a password). */
-  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null; hasPassword?: boolean } | null;
+  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null; hasPassword?: boolean; preferences?: AccountPreferences } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -79,6 +79,9 @@ export type CharacterAuthResult = {
   /** e.g. "password_too_short" (with minLength in details), "user_exists", "invalid_credentials". */
   error?: string;
 };
+
+/** Settings an account's apps keep for it, on every device (8 KB at most as JSON). */
+export type AccountPreferences = Record<string, unknown>;
 
 export type CharacterPasswordActionResult = {
   ok?: boolean;
@@ -704,6 +707,10 @@ export type PlatformClient = {
   changeEmail: (input: { newEmail: string; password?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: true; pendingEmail: string }>>;
   /** Deletes the account and everything it made: password, or confirmEmail when it has none. Errors: wrong_password, confirm_email, admin_account. */
   deleteAccount: (input: { password?: string; confirmEmail?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
+  /** The account's preferences (also on the session user). */
+  getAccountPreferences: () => Promise<NpcResult<{ preferences: AccountPreferences }>>;
+  /** Sets the keys given (null removes one) and keeps the rest; returns them all. Errors: invalid_preferences, preferences_too_large. */
+  updateAccountPreferences: (changes: Record<string, unknown | null>, csrfToken?: string) => Promise<NpcResult<{ preferences: AccountPreferences }>>;
   listAdminCharacters: () => Promise<AdminCharacterListResponse>;
   /** Admin: deletes every character. Needs the session's CSRF token (or the master API key). */
   deleteAllCharacters: (csrfToken?: string) => Promise<AdminDeleteAllResponse>;
@@ -1251,6 +1258,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     changePassword: (input, csrfToken) => npcRequest("POST", "auth/password/change", { json: input, csrfToken }),
     changeEmail: (input, csrfToken) => npcRequest("POST", "auth/email/change", { json: input, csrfToken }),
     deleteAccount: (input, csrfToken) => npcRequest("DELETE", "auth/account", { json: input, csrfToken }),
+    getAccountPreferences: () => npcRequest("GET", "account/preferences"),
+    updateAccountPreferences: (changes, csrfToken) => npcRequest("PATCH", "account/preferences", { json: { preferences: changes }, csrfToken }),
     listAdminCharacters: () =>
       requestJson("GET", buildUrl(characterApiBase, "admin/characters")),
     deleteAllCharacters: (csrfToken) =>
