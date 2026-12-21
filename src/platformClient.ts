@@ -60,8 +60,9 @@ export type CharacterSession = {
   /**
    * displayName: the public name shared content is credited to (null until chosen).
    * emailVerified: the address is proven (confirmation link, password reset or Google); absent from older APIs.
+   * suspension: set while a moderator has suspended the account (it can't share); absent from older APIs.
    */
-  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null } | null;
+  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -471,6 +472,8 @@ export type ModerationTarget = {
   hiddenAt: string | null;
   author: string | null;
   updatedAt: string | null;
+  /** The author's account id (admins only), for suspending it. */
+  authorId?: string | null;
   /** homebrew */
   kind?: HomebrewKind;
   /** npc */
@@ -489,7 +492,43 @@ export type ContentReport = {
   resolvedAt: string | null;
   resolution: ReportResolution | null;
 };
-export type ModerationEntry = { type: ReportType; id: string; target: ModerationTarget | null; reports: ContentReport[] };
+/** What the AI first look wrote about a report (a person still decides; it changes nothing). */
+export type ModerationReviewResult = {
+  priority: "low" | "normal" | "high" | "critical";
+  suggestion: "hide" | "dismiss" | "look_closer";
+  summary: string;
+  assessment: string;
+  /** The guideline or policy headings it breaks; empty if none. */
+  guidelines: string[];
+  model?: string;
+  /** The content was too long and the AI read only the start. */
+  truncated?: boolean;
+};
+/** The newest AI review of an entry or emailed report: waiting, running, done (result) or failed (error). */
+export type ModerationReview = {
+  status: "queued" | "running" | "done" | "failed";
+  error: string | null;
+  result: ModerationReviewResult | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+/** absent from APIs before the AI first look. */
+export type ModerationEntry = { type: ReportType; id: string; target: ModerationTarget | null; reports: ContentReport[]; review?: ModerationReview | null };
+/** A report emailed to reports@whisperspace.com (admins see the sender; the AI never does). */
+export type ReportEmail = {
+  id: string;
+  from: string;
+  fromName: string | null;
+  subject: string | null;
+  text: string;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolution: "handled" | "dismissed" | null;
+  review: ModerationReview | null;
+};
+/** A suspended account: no sharing until `until` (null: closed to sharing, no end date). */
+export type AccountSuspension = { since: string; until: string | null; reason: string | null };
+export type SuspendedUser = { id: string; displayName: string | null; suspension: AccountSuspension | null };
 
 /** A connection another app (The Transcribinator) uses to reach your bestiary. */
 export type IntegrationToken = {
@@ -833,7 +872,18 @@ export type PlatformClient = {
   /** Report a shared entry to the moderators (again: updates your report). Needs a session. */
   reportContent: (input: { type: ReportType; id: string; reason: ReportReason; note?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Admin: reported entries, newest first (open, or closed with their resolutions); openCount = entries waiting. */
-  listReports: (options?: { status?: "open" | "closed"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: ModerationEntry[]; openCount: number }>>;
+  /** emails/emailOpenCount: reports emailed to reports@ (absent from older APIs). */
+  listReports: (options?: { status?: "open" | "closed"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: ModerationEntry[]; openCount: number; emails?: ReportEmail[]; emailOpenCount?: number }>>;
+  /** Admin: ask the AI to look at an entry or emailed report again. */
+  reviewReport: (input: { type: ReportType | "email"; id: string }, csrfToken?: string) => Promise<NpcResult<{ review: ModerationReview | null }>>;
+  /** Admin: close an emailed report. */
+  resolveReportEmail: (input: { id: string; action: "handled" | "dismissed" }, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
+  /** Admin: accounts suspended now. */
+  listSuspendedUsers: () => Promise<NpcResult<{ users: SuspendedUser[] }>>;
+  /** Admin: suspend an account for 1-365 days, or close it to sharing (days null); hideShared also hides what it shares now. */
+  suspendUser: (input: { userId: string; days: number | null; reason?: string; hideShared?: boolean }, csrfToken?: string) => Promise<NpcResult<{ user: SuspendedUser; hidden: number }>>;
+  /** Admin: lift a suspension. */
+  unsuspendUser: (userId: string, csrfToken?: string) => Promise<NpcResult<{ user: SuspendedUser }>>;
   /** Admin: act on an entry (reported or not); closes its open reports. */
   resolveReport: (input: { type: ReportType; id: string; action: ModerationAction }, csrfToken?: string) => Promise<NpcResult<{ type: ReportType; id: string; target: ModerationTarget | null }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
@@ -1479,6 +1529,11 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       return npcRequest("GET", `admin/reports${qs ? `?${qs}` : ""}`);
     },
     resolveReport: (input, csrfToken) => npcRequest("POST", "admin/reports/resolve", { json: input, csrfToken }),
+    reviewReport: (input, csrfToken) => npcRequest("POST", "admin/reports/review", { json: input, csrfToken }),
+    resolveReportEmail: (input, csrfToken) => npcRequest("POST", "admin/reports/email-resolve", { json: input, csrfToken }),
+    listSuspendedUsers: () => npcRequest("GET", "admin/users/suspended"),
+    suspendUser: (input, csrfToken) => npcRequest("POST", "admin/users/suspend", { json: input, csrfToken }),
+    unsuspendUser: (userId, csrfToken) => npcRequest("POST", "admin/users/unsuspend", { json: { userId }, csrfToken }),
     generateMissingNpcImages: (id, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
