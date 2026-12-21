@@ -460,7 +460,8 @@ export type HomebrewInput = { kind: HomebrewKind; entry: HomebrewEntry; descript
 
 /** What can be reported: a community NPC, a homebrew entry or a public NPC list. */
 export type ReportType = "npc" | "homebrew" | "list";
-export type ReportReason = "offensive" | "spam" | "broken" | "stolen" | "ai" | "other";
+/** What a report says the content does (the community guidelines' sections). */
+export type ReportReason = "attack" | "private_info" | "sexual" | "illegal" | "spam" | "broken" | "stolen" | "ai" | "other";
 /** hide: back to private (the owner can't share it again until restored); promote: official (not lists). */
 export type ModerationAction = "hide" | "restore" | "promote" | "dismiss";
 export type ReportResolution = "hidden" | "restored" | "promoted" | "dismissed";
