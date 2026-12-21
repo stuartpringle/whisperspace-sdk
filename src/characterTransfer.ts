@@ -93,20 +93,38 @@ export function normalizeImportedCharacterRecord(raw: unknown): CharacterRecordV
     indomitable: Boolean(obj.indomitable),
     notes: String(obj.notes ?? ""),
     tags: Array.isArray(obj.tags) ? obj.tags.filter((value: unknown) => typeof value === "string") : undefined,
+    images: characterImages(obj.images),
     createdAt: String(obj.createdAt ?? "").trim() || nowIso,
     updatedAt: String(obj.updatedAt ?? "").trim() || nowIso,
     version: 1,
   };
 }
 
+/** A character's pictures from an imported file: the portrait and token links, when they're text. */
+function characterImages(value: unknown): CharacterRecordV1["images"] {
+  if (!value || typeof value !== "object") return undefined;
+  const v = value as Record<string, unknown>;
+  const images = {
+    ...(typeof v.portrait === "string" && v.portrait ? { portrait: v.portrait } : {}),
+    ...(typeof v.token === "string" && v.token ? { token: v.token } : {}),
+  };
+  return Object.keys(images).length ? images : undefined;
+}
+
+/** A character as an export file: its name ("rook.json") and text, as Export and the account's download write it. */
+export function characterJsonFile(record: CharacterRecordV1, filenameBase?: string): { name: string; text: string } {
+  return { name: `${sanitizeCharacterFilename(filenameBase || record.name || "whisperspace-character")}.json`, text: JSON.stringify(record, null, 2) };
+}
+
 export function downloadCharacterJson(record: CharacterRecordV1, filenameBase?: string): void {
-  const blob = new Blob([JSON.stringify(record, null, 2)], {
+  const file = characterJsonFile(record, filenameBase);
+  const blob = new Blob([file.text], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${sanitizeCharacterFilename(filenameBase || record.name || "whisperspace-character")}.json`;
+  anchor.download = file.name;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
