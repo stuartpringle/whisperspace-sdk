@@ -7,7 +7,7 @@
 // pins, where next); then appendices: NPCs (stat blocks, where each appears), other gear and
 // feats, maps no section shows.
 import { CREATOR_KIT_LIVE, creatorNotice, srdCredit } from "./creatorKit";
-import type { ModuleDetails, ModuleFile, ModuleSection } from "./platformClient";
+import type { ModuleDetails, ModuleFile, ModulePictureDisplay, ModuleSection } from "./platformClient";
 import type { NpcRecordV1 } from "./npc";
 import { moduleFacts, MODULE_LENGTH_LABEL, HOMEBREW_KIND_LABEL, type HomebrewKind } from "./platformClient";
 import { moduleHasTool, moduleMemberKey } from "./moduleBlocks";
@@ -25,10 +25,11 @@ export type ModuleDocBlock =
   | { kind: "statBlock"; title: string; text: string; anchor: string }
   | { kind: "table"; title?: string; head: string[]; rows: string[][] }
   /** A module picture or map; pins: its map key, numbered. */
-  | { kind: "image"; fileId: string; title: string; width?: number; height?: number; pins: Array<{ n: number; x: number; y: number; text: string }> }
+  | { kind: "image"; fileId: string; title: string; width?: number; height?: number; pins: Array<{ n: number; x: number; y: number; text: string }>; display?: ModulePictureDisplay }
   | { kind: "flowchart"; chart: ModuleFlowchart };
 
-export type ModuleDocument = { title: string; byline: string; version: string | null; blocks: ModuleDocBlock[] };
+/** cover: the module's cover picture (a link), for a style's cover page. */
+export type ModuleDocument = { title: string; byline: string; version: string | null; cover?: string | null; blocks: ModuleDocBlock[] };
 
 export type ModuleDocNpc = { record: NpcRecordV1; /** npcToStatBlockText (the caller has the gear data). */ statBlock: string };
 export type ModuleDocHomebrew = { kind: HomebrewKind; name: string; entry: Record<string, unknown>; description?: string | null };
@@ -113,7 +114,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
         const file = files.get(block.fileId);
         if (!file) continue;
         if (isModuleImage(file.mime)) {
-          out.push(...imageBlocks(file, sections, mapKey));
+          out.push(...imageBlocks(file, sections, mapKey, block.display));
           shownFiles.add(file.id);
         } else if (file.kind === "pdf") out.push({ kind: "text", role: "caption", text: `PDF: ${moduleFileTitle(file)}` });
       } else if (block.type === "member") {
@@ -177,7 +178,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
     out.push({ kind: "heading", level: 2, text: "Credits" });
     out.push({ kind: "text", role: "caption", text: `${creatorNotice(input.title, input.author)}\n\n${srdCredit()}` });
   }
-  return { title: input.title, byline, version: input.version ?? null, blocks: out };
+  return { title: input.title, byline, version: input.version ?? null, cover: module.cover ?? null, blocks: out };
 }
 
 const isPlayerVersion = (module: ModuleDetails, fileId: string) => (module.files ?? []).some((f) => f.playerFileId === fileId);
@@ -187,9 +188,9 @@ function isUsedInline(module: ModuleDetails, h: ModuleDocHomebrew, homebrew: Map
   return !!id && (module.sections.some((s) => s.blocks.some((b) => b.type === "member" && b.member.type === "homebrew" && b.member.id === id)) || !!module.hooks?.some((k) => k.handoutId === id));
 }
 
-function imageBlocks(file: ModuleFile, sections: ModuleSection[], mapKey: boolean): ModuleDocBlock[] {
+function imageBlocks(file: ModuleFile, sections: ModuleSection[], mapKey: boolean, display?: ModulePictureDisplay): ModuleDocBlock[] {
   const pins = mapKey ? (file.pins ?? []).map((pin, i) => ({ n: i + 1, x: pin.x, y: pin.y, text: mapPinText(file, pin, sections) })) : [];
-  const blocks: ModuleDocBlock[] = [{ kind: "image", fileId: file.id, title: moduleFileTitle(file), width: file.width, height: file.height, pins }];
+  const blocks: ModuleDocBlock[] = [{ kind: "image", fileId: file.id, title: moduleFileTitle(file), width: file.width, height: file.height, pins, ...(display ? { display } : {}) }];
   if (pins.length) blocks.push({ kind: "table", title: `${moduleFileTitle(file)}: key`, head: ["#", "Where"], rows: pins.map((p) => [String(p.n), p.text.replace(/^\d+ · /, "")]) });
   return blocks;
 }

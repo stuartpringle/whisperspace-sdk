@@ -218,7 +218,7 @@ export type ModuleBlock =
   | { id: string; type: "readAloud"; text: string }
   | ({ type: "clue" } & ModuleClue)
   | { id: string; type: "member"; member: ModuleMemberRef }
-  | { id: string; type: "file"; fileId: string };
+  | { id: string; type: "file"; fileId: string; /** How a picture prints: in the column when absent. */ display?: ModulePictureDisplay };
 export type ModuleBlockType = ModuleBlock["type"];
 /**
  * Optional parts of a module, switched on per module: "paths" (clues and leads between sections,
@@ -260,6 +260,9 @@ export const MODULE_MATURE_LABEL = "Mature";
 export const MODULE_MATURE_HINT = "Would be rated 18A as a film or M as a video game: graphic violence, gore, strong horror, drug use or self-harm, for example.";
 /** With "some": the author's short note on what AI was used for (AI use policy), shown beside the label. */
 export const MODULE_AI_NOTE_MAX = 200;
+/** How a picture block prints: across the page above the columns, or a page of its own. */
+export type ModulePictureDisplay = "banner" | "page";
+export const MODULE_PICTURE_DISPLAY_LABEL: Record<"inline" | ModulePictureDisplay, string> = { inline: "In the column", banner: "Banner across the page", page: "A page of its own" };
 /** Module details on a list (modules.php). */
 export type ModuleDetails = {
   cover?: string;

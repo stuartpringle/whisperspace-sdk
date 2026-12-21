@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_MODULE_STYLE, MODULE_HOUSE_STYLES, MODULE_TEXT_ROLES, cleanModuleStyle, moduleStyleCssVars, moduleStyleFromText, moduleStyleToText,
+  DEFAULT_MODULE_STYLE, MODULE_HOUSE_STYLES, MODULE_TEXT_ROLES, NO_PAGE_ART, cleanModuleStyle, contrastRatio, moduleBorderText, moduleStyleContrastProblems,
+  moduleStyleHasPageArt, moduleStylePictures, printerFriendlyStyle, withModulePictures, moduleStyleCssVars, moduleStyleFromText, moduleStyleToText,
 } from "../src/moduleStyle";
 import { moduleFileMime, moduleFileProblem, moduleFileFromUpload } from "../src/moduleFiles";
 
@@ -37,7 +38,7 @@ font: Inter
 nonsense line
 `);
   assert.equal(style.name, "Mine");
-  assert.deepEqual(style.page, { size: "letter", margin: 40, columns: 1, footer: true, notice: true, badge: true });
+  assert.deepEqual(style.page, { size: "letter", margin: 40, columns: 1, footer: true, notice: true, badge: true, ...NO_PAGE_ART });
   assert.equal(style.accent, "#abcdef");
   assert.equal(style.roles.heading1.font, DEFAULT_MODULE_STYLE.roles.heading1.font);
   assert.equal(style.roles.heading1.size, 72);
@@ -82,4 +83,72 @@ test("page furniture: footer, notice and badge are on unless turned off, and sur
   const back = moduleStyleFromText(text);
   assert.deepEqual([back.style.page.footer, back.style.page.notice, back.style.page.badge], [false, true, false]);
   assert.equal(cleanModuleStyle({}).page.footer, true);
+});
+
+test("box borders: checked, in the text file, and as CSS", () => {
+  // Old styles (no border) keep the accent bar the boxes always had.
+  const old = cleanModuleStyle({ roles: { sidebar: { size: 9 } } });
+  assert.deepEqual(old.roles.sidebar.border, DEFAULT_MODULE_STYLE.roles.sidebar.border);
+  assert.equal(old.roles.sidebar.border.style, "bar");
+
+  const s = cleanModuleStyle({ roles: { readAloud: { border: { style: "double", width: 99, color: "#334155", radius: -3 } }, sidebar: { border: { style: "wavy" } } } });
+  assert.deepEqual(s.roles.readAloud.border, { style: "double", width: 6, color: "#334155", radius: 0 });
+  assert.equal(s.roles.sidebar.border.style, "bar"); // unknown style: the base's
+  assert.equal(moduleBorderText({ style: "cut", width: 1, color: null, radius: 6 }), "cut 1pt accent corner 6pt");
+  assert.equal(moduleBorderText({ style: "line", width: 0.75, color: "#111111", radius: 4 }), "line 0.75pt #111111 corner 4pt");
+
+  const styled = cleanModuleStyle({ roles: { statBlock: { border: { style: "line", width: 0.75, color: "#111111", radius: 4 } }, table: { border: { style: "cut", width: 1, color: null, radius: 6 } } } });
+  const text = moduleStyleToText(styled);
+  assert.match(text, /border: line 0.75pt #111111 corner 4pt/);
+  assert.doesNotMatch(text.split("## Body")[1].split("##")[0], /border:/); // only box roles
+  assert.deepEqual(moduleStyleFromText(text).style, styled);
+  assert.deepEqual(moduleStyleFromText("## Sidebar\nborder: none").style.roles.sidebar.border.style, "none");
+
+  const vars = moduleStyleCssVars(styled);
+  assert.equal(vars["--ms-statBlock-border"], "0.75pt solid #111111");
+  assert.equal(vars["--ms-statBlock-radius"], "4pt");
+  assert.match(vars["--ms-table-clip"], /^polygon\(6pt 0/);
+  assert.equal(vars["--ms-readAloud-border"], "none");
+  assert.equal(vars["--ms-readAloud-border-left"], "2.25pt solid var(--ms-accent)");
+});
+
+test("page art: checked, in the text file, printer-friendly and pictures", () => {
+  const s = cleanModuleStyle({
+    page: {
+      color: "#FDF6E3", image: { fileId: "bg1", fit: "tile", strength: 140 }, firstPageImage: { fileId: "../x", fit: "cover" },
+      frame: { fileId: "official:steel-bezel" }, coverPage: true, sectionBreak: "page",
+    },
+    roles: { sidebar: { borderImage: { fileId: "ornate", slice: 99 } }, readAloud: { borderImage: { fileId: "bg1", slice: 20, width: 10 } } },
+  });
+  assert.deepEqual(
+    { ...s.page, size: undefined, margin: undefined, columns: undefined, footer: undefined, notice: undefined, badge: undefined },
+    { size: undefined, margin: undefined, columns: undefined, footer: undefined, notice: undefined, badge: undefined, color: "#fdf6e3", image: { fileId: "bg1", fit: "tile", strength: 100 }, firstPageImage: null, frame: { fileId: "official:steel-bezel" }, coverPage: true, sectionBreak: "page" }
+  );
+  assert.deepEqual(s.roles.sidebar.borderImage, { fileId: "ornate", slice: 50, width: 12 });
+  assert.deepEqual(moduleStylePictures(s), ["bg1", "official:steel-bezel", "ornate"]);
+  assert.ok(moduleStyleHasPageArt(s));
+  const plain = printerFriendlyStyle(s);
+  assert.ok(!moduleStyleHasPageArt(plain));
+  assert.equal(plain.page.coverPage, true, "printer-friendly keeps the layout");
+  assert.deepEqual(plain.roles.sidebar.borderImage, s.roles.sidebar.borderImage, "and the boxes' borders");
+
+  const text = moduleStyleToText(s);
+  assert.match(text, /^paper: #fdf6e3$/m);
+  assert.match(text, /^background: bg1, tile, strength 100%$/m);
+  assert.match(text, /^border picture: ornate, corner 50%, width 12pt$/m);
+  assert.deepEqual(moduleStyleFromText(text).style, s);
+
+  const moved = withModulePictures(s, (id) => id === "ornate");
+  assert.equal(moved.dropped, 2, "bg1 twice (background and a border picture); official art always travels");
+  assert.equal(moved.style.page.image, null);
+  assert.equal(moved.style.page.frame?.fileId, "official:steel-bezel");
+});
+
+test("readable text: contrast against the box or paper", () => {
+  assert.equal(Math.round(contrastRatio("#000000", "#ffffff")), 21);
+  assert.deepEqual(moduleStyleContrastProblems(DEFAULT_MODULE_STYLE), []);
+  const dark = cleanModuleStyle({ page: { color: "#111827" } });
+  const problems = moduleStyleContrastProblems(dark).map((p) => p.role);
+  assert.ok(problems.includes("body"), "dark text on dark paper");
+  assert.ok(!problems.includes("sidebar"), "a box keeps its own fill");
 });
