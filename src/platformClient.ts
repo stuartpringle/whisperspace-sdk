@@ -62,7 +62,8 @@ export type CharacterSession = {
    * emailVerified: the address is proven (confirmation link, password reset or Google); absent from older APIs.
    * suspension: set while a moderator has suspended the account (it can't share); absent from older APIs.
    */
-  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null } | null;
+  /** hasPassword: false for accounts made with Google that haven't set one (Settings → Set a password). */
+  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null; hasPassword?: boolean } | null;
   csrfToken?: string;
   characterLimit?: number;
   limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
@@ -82,6 +83,8 @@ export type CharacterAuthResult = {
 export type CharacterPasswordActionResult = {
   ok?: boolean;
   error?: string;
+  /** verifyEmail with an email-change link: the account's new address. */
+  email?: string;
 };
 
 export type NpcVisibility = "private" | "public" | "official";
@@ -692,6 +695,15 @@ export type PlatformClient = {
   verifyEmail: (token: string) => Promise<CharacterPasswordActionResult>;
   /** Emails the signed-in account a new confirmation link. */
   resendEmailConfirmation: (csrfToken?: string) => Promise<CharacterPasswordActionResult>;
+  /**
+   * The signed-in account (a cookie session): a new password (currentPassword unless the account has
+   * none); other sessions end. Errors: wrong_password, password_too_short, password_too_long.
+   */
+  changePassword: (input: { currentPassword?: string; newPassword: string }, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
+  /** Emails a link to the new address; the account moves when it's used (verifyEmail). Errors: wrong_password, invalid_email, same_email, user_exists. */
+  changeEmail: (input: { newEmail: string; password?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: true; pendingEmail: string }>>;
+  /** Deletes the account and everything it made: password, or confirmEmail when it has none. Errors: wrong_password, confirm_email, admin_account. */
+  deleteAccount: (input: { password?: string; confirmEmail?: string }, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   listAdminCharacters: () => Promise<AdminCharacterListResponse>;
   /** Admin: deletes every character. Needs the session's CSRF token (or the master API key). */
   deleteAllCharacters: (csrfToken?: string) => Promise<AdminDeleteAllResponse>;
@@ -1236,6 +1248,9 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       );
       return result.payload as CharacterPasswordActionResult;
     },
+    changePassword: (input, csrfToken) => npcRequest("POST", "auth/password/change", { json: input, csrfToken }),
+    changeEmail: (input, csrfToken) => npcRequest("POST", "auth/email/change", { json: input, csrfToken }),
+    deleteAccount: (input, csrfToken) => npcRequest("DELETE", "auth/account", { json: input, csrfToken }),
     listAdminCharacters: () =>
       requestJson("GET", buildUrl(characterApiBase, "admin/characters")),
     deleteAllCharacters: (csrfToken) =>
