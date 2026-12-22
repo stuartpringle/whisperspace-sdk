@@ -1,6 +1,6 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { ModuleStyle } from "./moduleStyle";
-import type { Campaign, CampaignJoinPreview, CampaignModule, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
+import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -902,6 +902,25 @@ export type PlatformClient = {
   /** GM removes a player; a player passes their own id to leave. */
   removeCampaignMember: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   deleteCampaign: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
+  /** Owner: make a member a co-GM ("gm"; their seat opens up) or a player again ("player"; they get a new seat). */
+  setCampaignMemberRole: (id: string, userId: string, role: "gm" | "player", csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** Owner: hand the campaign to a co-GM (you stay on as a co-GM). */
+  transferCampaign: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** Any member: change the party's stash, credits or ship (merged on the server). "take" answers with the items taken. */
+  changeCampaignParty: (id: string, change: CampaignPartyChange, csrfToken?: string) => Promise<NpcResult<{ party: CampaignParty; taken?: CampaignPartyItem[] }>>;
+  /** GM: open or close downtime, set its note, or clear the answered actions. */
+  setCampaignDowntime: (id: string, change: { open?: boolean; note?: string | null; clearDone?: boolean }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** A player (while downtime is open) for their seat; the GM for any seat. */
+  addCampaignDowntimeAction: (id: string, action: { text: string; seatId?: string }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** A player: their own unanswered action's text; the GM: anything (result, done). */
+  updateCampaignDowntimeAction: (id: string, actionId: string, change: Partial<Pick<CampaignDowntimeAction, "text" | "result" | "done">>, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  removeCampaignDowntimeAction: (id: string, actionId: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** Your journal entries, and the ones others shared with the table. */
+  listCampaignJournal: (id: string) => Promise<NpcResult<{ items: CampaignJournalEntry[] }>>;
+  addCampaignJournal: (id: string, entry: { title: string; text: string; shared: boolean }, csrfToken?: string) => Promise<NpcResult<{ entry: CampaignJournalEntry }>>;
+  updateCampaignJournal: (id: string, entryId: string, change: Partial<{ title: string; text: string; shared: boolean }>, csrfToken?: string) => Promise<NpcResult<{ entry: CampaignJournalEntry }>>;
+  /** Yours, or (a GM) one shared with the table. */
+  removeCampaignJournal: (id: string, entryId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
   /** A signed link to one of a module's files, for anyone who may have it; lasting (pictures only) never expires. */
   getModuleFileLink: (listId: string, fileId: string, options?: { lasting?: boolean }) => Promise<NpcResult<{ url: string; expiresAt: string | null }>>;
   /** Publish a version of your module. skipped: members left out (private). */
@@ -1581,6 +1600,17 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     removeCampaignShown: (id, itemId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/shown/${encodeURIComponent(itemId)}`, { csrfToken }),
     removeCampaignMember: (id, userId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { csrfToken }),
     deleteCampaign: (id, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}`, { csrfToken }),
+    setCampaignMemberRole: (id, userId, role, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, { json: { role }, csrfToken }),
+    transferCampaign: (id, userId, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/transfer`, { json: { userId }, csrfToken }),
+    changeCampaignParty: (id, change, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/party`, { json: change, csrfToken }),
+    setCampaignDowntime: (id, change, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/downtime`, { json: change, csrfToken }),
+    addCampaignDowntimeAction: (id, action, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/downtime/actions`, { json: action, csrfToken }),
+    updateCampaignDowntimeAction: (id, actionId, change, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/downtime/actions/${encodeURIComponent(actionId)}`, { json: change, csrfToken }),
+    removeCampaignDowntimeAction: (id, actionId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/downtime/actions/${encodeURIComponent(actionId)}`, { csrfToken }),
+    listCampaignJournal: (id) => npcRequest("GET", `campaigns/${encodeURIComponent(id)}/journal`),
+    addCampaignJournal: (id, entry, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/journal`, { json: entry, csrfToken }),
+    updateCampaignJournal: (id, entryId, change, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/journal/${encodeURIComponent(entryId)}`, { json: change, csrfToken }),
+    removeCampaignJournal: (id, entryId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/journal/${encodeURIComponent(entryId)}`, { csrfToken }),
     getModuleFileLink: (listId, fileId, options) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/link${options?.lasting ? "?lasting=1" : ""}`),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),
@@ -1645,3 +1675,4 @@ export * from "./moduleStyle";
 export * from "./moduleDocument";
 export * from "./creatorKit";
 export * from "./campaign";
+export * from "./shop";

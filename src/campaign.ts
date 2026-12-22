@@ -4,6 +4,15 @@
 // keeps long-term progress (modules being run, quests, the session log and milestones, faction
 // standing, GM notes) and what was shown to players at the table. Live play state (clocks, the
 // round) stays in the VTT room; the VTT records progress and what it shows here as it happens.
+//
+// Phase 2: co-GMs (members with the GM role: everything the owner does but delete, transfer and
+// change who's a GM); the party's stash, credits and ship, which every member changes through
+// merged operations (POST /campaigns/:id/party); each member's journal (private or shared with the
+// table); downtime (players write what their character does between sessions, the GM answers);
+// merchants (named shops with a curated stock, for the VTT room's Shop); lore entries, linked from
+// any campaign text with [[Lore name]] or [[Lore name|shown text]].
+import type { HomebrewEntry } from "./platformClient";
+import type { ShopSettings } from "./shop";
 
 export type CampaignRole = "gm" | "player";
 export type CampaignQuestStatus = "open" | "done" | "failed";
@@ -21,6 +30,43 @@ export type CampaignSeatRecord = { id: string; name: string; userId?: string; ch
 export type CampaignShownKind = "handout" | "portrait" | "clue";
 /** Something shown to players at the table (by the VTT), for them to read again. `to`: only those VTT players. */
 export type CampaignShown = { id: string; kind: CampaignShownKind; title: string; text?: string; imageUrl?: string; listId?: string; to?: string[]; at: string };
+/** A thing in the party's stash: the VTT's loot item shape (core LootItem), so it moves between them as is. */
+export type CampaignPartyItem = {
+  id: string;
+  kind: "weapon" | "armour" | "gear";
+  /** Catalogue weapon/armour id; gear: catalogue name (absent for custom gear). */
+  ref?: string;
+  gearType?: "item" | "cyberware" | "narcotics" | "hacker_gear";
+  name: string;
+  quantity?: number;
+  ammo?: number;
+  durability?: number;
+  /** Custom gear: what it does. */
+  effect?: string;
+  homebrew?: { id: string; entry: HomebrewEntry };
+};
+/** Who changed the stash, newest last (the table's record: "Ben took Medkit ×2"). */
+export type CampaignPartyEvent = { at: string; by: string; text: string };
+export type CampaignShip = { name: string; notes?: string };
+export type CampaignParty = { credits: number; items: CampaignPartyItem[]; ship?: CampaignShip; history: CampaignPartyEvent[] };
+/** A change to the party, merged on the server (any member). */
+export type CampaignPartyChange =
+  | { op: "credits"; add: number }
+  | { op: "add"; items: Array<Omit<CampaignPartyItem, "id">>; credits?: number; from?: string }
+  | { op: "quantity"; itemId: string; quantity: number }
+  /** Takes items out (all of each), e.g. into a loot pile in the VTT room; the answer has them. */
+  | { op: "take"; itemIds: string[]; credits?: number; to?: string }
+  | { op: "ship"; ship: CampaignShip | null };
+
+export type CampaignDowntimeAction = { id: string; seatId: string; text: string; result?: string; done: boolean };
+/** Between sessions: the GM opens downtime (with a note: "Two weeks pass on Kepler Station"), players write what they do, the GM answers. */
+export type CampaignDowntime = { open: boolean; note?: string; actions: CampaignDowntimeAction[] };
+
+/** A named shop the GM can open in the VTT room's Shop. Players see the name and notes of shown ones. */
+export type CampaignMerchant = { id: string; name: string; notes?: string; shop: ShopSettings; shown: boolean };
+/** A lore entry: a person, place, thing or rumour, linked from any campaign text as [[Name]]. */
+export type CampaignLore = { id: string; name: string; text?: string; shown: boolean };
+
 export type CampaignState = {
   modules: CampaignModule[];
   quests: CampaignQuest[];
@@ -35,6 +81,14 @@ export type CampaignState = {
   shown: CampaignShown[];
   /** The GM's own notes (never sent to players). */
   notes?: string;
+  /** Everyone's (changed through POST /campaigns/:id/party, not whole-state saves). */
+  party: CampaignParty;
+  /** Players get their own seat's actions (changed through the downtime routes). */
+  downtime: CampaignDowntime;
+  /** Players get shown ones' names and notes. */
+  merchants: CampaignMerchant[];
+  /** Players get shown ones. */
+  lore: CampaignLore[];
 };
 /** What players get of a module: which ones are being run, without progress. */
 export type CampaignPlayerModule = Pick<CampaignModule, "listId"> & Partial<CampaignModule>;
@@ -54,6 +108,8 @@ export type CampaignSeat = {
   obr?: { id: string; name: string };
 };
 export type CampaignPregen = { id: string; name: string; taken: boolean };
+/** A GM of the campaign: the owner, or a co-GM. */
+export type CampaignGm = { userId: string; name: string | null; owner: boolean };
 export type Campaign = {
   id: string;
   name: string;
@@ -62,7 +118,12 @@ export type Campaign = {
   /** Goes up with every save: send it back with a whole-state save (409 when someone saved meanwhile). */
   revision: number;
   state: CampaignState;
+  /** The owner. */
   gm: { userId: string; name: string | null };
+  /** The owner first, then co-GMs. */
+  gms: CampaignGm[];
+  /** Whether you own it (delete, transfer, choose co-GMs). */
+  isOwner: boolean;
   seats: CampaignSeat[];
   /** The pregens (GM; players when the rule allows them). */
   pregens: CampaignPregen[];
@@ -89,9 +150,94 @@ export const CAMPAIGN_STANDING_LABEL: Record<number, string> = { [-3]: "Hostile"
 export const CAMPAIGN_QUEST_STATUS_LABEL: Record<CampaignQuestStatus, string> = { open: "Open", done: "Done", failed: "Failed" };
 export const CAMPAIGN_CHARACTER_RULE_LABEL: Record<CampaignCharacterRule, string> = { either: "Their own or a pregen", own: "Their own characters", pregens: "Pick from the pregens" };
 /** Seats: 12, or 48 when the GM has paid for anything (the campaign's `limits.seats` says which). */
-export const CAMPAIGN_LIMITS = { modules: 10, quests: 100, log: 200, factions: 40, text: 4000, notes: 20000, pregens: 30, seatsFree: 12, seatsPaid: 48 } as const;
+export const CAMPAIGN_LIMITS = {
+  modules: 10, quests: 100, log: 200, factions: 40, text: 4000, notes: 20000, pregens: 30, seatsFree: 12, seatsPaid: 48,
+  coGms: 5, partyItems: 150, partyHistory: 60, credits: 1_000_000_000, downtimeActions: 200, downtimePerSeat: 10, merchants: 30, lore: 200,
+  journalEntries: 100, journalText: 8000,
+} as const;
 
-export const emptyCampaignState = (): CampaignState => ({ modules: [], quests: [], log: [], factions: [], seats: [], characterRule: "either", pregens: [], shown: [] });
+export const emptyCampaignParty = (): CampaignParty => ({ credits: 0, items: [], history: [] });
+export const emptyCampaignState = (): CampaignState => ({
+  modules: [], quests: [], log: [], factions: [], seats: [], characterRule: "either", pregens: [], shown: [],
+  party: emptyCampaignParty(), downtime: { open: false, actions: [] }, merchants: [], lore: [],
+});
+
+/** A journal entry: a member's own notes, private (only they see it) or shared with the table. */
+export type CampaignJournalEntry = {
+  id: string;
+  authorId: string;
+  /** Their seat's name, or the account's name for a GM. */
+  authorName: string | null;
+  title: string;
+  text: string;
+  shared: boolean;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+// ---- the party -------------------------------------------------------------------------------------
+
+/** "Medkit ×2" */
+export const partyItemText = (item: Pick<CampaignPartyItem, "name" | "quantity">): string => `${item.name}${(item.quantity ?? 1) > 1 ? ` ×${item.quantity}` : ""}`;
+
+/** The party with a change applied the way the server applies it (for showing it at once); null when refused (too few credits). */
+export function withCampaignPartyChange(party: CampaignParty, change: CampaignPartyChange, newId: () => string = newCampaignItemId): CampaignParty | null {
+  switch (change.op) {
+    case "credits": {
+      const credits = party.credits + Math.trunc(change.add);
+      return credits < 0 ? null : { ...party, credits: Math.min(CAMPAIGN_LIMITS.credits, credits) };
+    }
+    case "add":
+      return {
+        ...party,
+        credits: Math.min(CAMPAIGN_LIMITS.credits, party.credits + Math.max(0, Math.trunc(change.credits ?? 0))),
+        items: [...party.items, ...change.items.map((i) => ({ ...i, id: newId() }))].slice(0, CAMPAIGN_LIMITS.partyItems),
+      };
+    case "quantity": {
+      const n = Math.trunc(change.quantity);
+      return { ...party, items: n <= 0 ? party.items.filter((i) => i.id !== change.itemId) : party.items.map((i) => (i.id === change.itemId ? { ...i, quantity: Math.min(999, n) } : i)) };
+    }
+    case "take": {
+      const credits = party.credits - Math.max(0, Math.trunc(change.credits ?? 0));
+      if (credits < 0) return null;
+      const ids = new Set(change.itemIds);
+      return { ...party, credits, items: party.items.filter((i) => !ids.has(i.id)) };
+    }
+    case "ship":
+      return change.ship ? { ...party, ship: change.ship } : (({ ship: _gone, ...rest }) => rest)(party);
+  }
+}
+
+// ---- lore links --------------------------------------------------------------------------------------
+
+/** A piece of text: plain, or a [[Lore name]] / [[Lore name|shown text]] link. */
+export type LoreLinkPart = string | { name: string; label: string };
+const LORE_LINK = /\[\[([^\[\]|\n]{1,120})(?:\|([^\[\]\n]{1,200}))?\]\]/g;
+
+/** Text split at its lore links. */
+export function loreLinkParts(text: string): LoreLinkPart[] {
+  const out: LoreLinkPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(LORE_LINK)) {
+    const name = m[1].trim();
+    if (!name) continue;
+    if (m.index! > last) out.push(text.slice(last, m.index));
+    out.push({ name, label: (m[2] ?? "").trim() || name });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** The lore entry a link names (case and spacing ignored). */
+export function findCampaignLore<T extends Pick<CampaignLore, "name">>(lore: T[], name: string): T | undefined {
+  const key = name.trim().replace(/\s+/g, " ").toLowerCase();
+  return lore.find((l) => l.name.trim().replace(/\s+/g, " ").toLowerCase() === key);
+}
+
+/** Text with its lore links as plain words (exports, previews). */
+export const loreLinksAsText = (text: string): string => loreLinkParts(text).map((p) => (typeof p === "string" ? p : p.label)).join("");
 
 /** A join link's preview (GET /campaigns/join?code=): the campaign, and seats someone could take. */
 export type CampaignJoinPreview = { campaign: { id: string; name: string; gm: string | null }; member: boolean; seats: Array<{ id: string; name: string }> };
