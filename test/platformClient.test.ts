@@ -43,3 +43,25 @@ test("sessionToken: sent as X-WS-Session to the character API only", async () =>
   await client.getRulesJson().catch(() => null);
   assert.deepEqual(seen.map((s) => s.session), [null, "abc", null]);
 });
+
+test("session link: start says it's Foundry, check reads where a code came from", async () => {
+  const { createPlatformClient } = await import("../src/platformClient");
+  const sent: Array<{ url: string; body: unknown; credentials?: RequestCredentials }> = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null, credentials: init?.credentials });
+    if (url.endsWith("/auth/link/check")) {
+      const ok = (sent.at(-1)!.body as { code: string }).code === "ABCD-EFGH";
+      return new Response(JSON.stringify(ok ? { origin: "http://192.168.0.60:30000", app: "foundry" } : { error: "link_not_found", message: "expired" }), { status: ok ? 200 : 404, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ code: "ABCD-EFGH", pollToken: "p", expiresAt: "x" }), { status: 201, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const client = createPlatformClient({ fetchImpl, characterApiBase: "https://api.example/character-api", rulesApiBase: "https://rules.example", requestCredentials: { character: "omit" } });
+  await client.startSessionLink({ app: "foundry" });
+  assert.deepEqual(sent[0].body, { app: "foundry" });
+  assert.equal(sent[0].credentials, "omit");
+  await client.startSessionLink();
+  assert.deepEqual(sent[1].body, {});
+  assert.deepEqual(await client.checkSessionLink("ABCD-EFGH"), { ok: true, origin: "http://192.168.0.60:30000", app: "foundry" });
+  assert.deepEqual(await client.checkSessionLink("ZZZZ-ZZZZ"), { ok: false, status: 404, error: "link_not_found", message: "expired" });
+});

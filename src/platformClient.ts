@@ -31,13 +31,21 @@ export type PlatformClientOptions = {
   /**
    * A session from the session link (startSessionLink/pollSessionLink), read on every request and
    * sent to the character API as the X-WS-Session header, for places the session cookie can't reach
-   * (third-party iframes such as Owlbear Rodeo's).
+   * (third-party iframes such as Owlbear Rodeo's). From an origin the API doesn't list (a Foundry
+   * server's own address) set requestCredentials.character to "omit": the API answers there without
+   * credentials, and ignores cookies.
    */
   sessionToken?: () => string | null | undefined;
 };
 
 /** The session link: a code to confirm at the builder, and the token to poll with. */
 export type SessionLinkStart = { code: string; pollToken: string; expiresAt: string };
+/** Which app started a session link: our Owlbear extension, a Foundry system (by its own say), or other. */
+export type SessionLinkApp = "owlbear" | "foundry" | "other";
+/** Where a session link was started, for the builder to show before the person confirms. */
+export type SessionLinkCheck =
+  | { ok: true; origin: string | null; app: SessionLinkApp }
+  | { ok: false; status: number; error?: string; message?: string };
 
 /**
  * How the extension hands its session link code to the builder's confirm page. The code never goes
@@ -715,7 +723,9 @@ export type PlatformClient = {
   signup: (email: string, password: string) => Promise<CharacterAuthResult>;
   logout: (csrfToken?: string) => Promise<{ ok: boolean }>;
   /** Session link (sign in where the cookie can't reach): a code for the person to confirm at the builder. */
-  startSessionLink: () => Promise<SessionLinkStart>;
+  startSessionLink: (opts?: { app?: "foundry" }) => Promise<SessionLinkStart>;
+  /** Where a code's link was started (at the builder, signed in), before approving it. */
+  checkSessionLink: (code: string, csrfToken?: string) => Promise<SessionLinkCheck>;
   /** Approve a session link code (at the builder, signed in). */
   approveSessionLink: (code: string, csrfToken?: string) => Promise<{ ok: boolean; status: number; error?: string; message?: string }>;
   /** Poll a session link; approved: the session token to send from now on (sessionToken option). */
@@ -1259,7 +1269,18 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       );
       return result.payload as CharacterAuthResult;
     },
-    startSessionLink: () => requestJson("POST", buildUrl(characterApiBase, "auth/link/start"), {}, undefined, requestCredentials.character),
+    startSessionLink: (opts) => requestJson("POST", buildUrl(characterApiBase, "auth/link/start"), opts?.app ? { app: opts.app } : {}, undefined, requestCredentials.character),
+    checkSessionLink: async (code, csrfToken) => {
+      const result = await requestJsonAllowError<{ origin?: string | null; app?: SessionLinkApp; error?: string; message?: string }>(
+        "POST",
+        buildUrl(characterApiBase, "auth/link/check"),
+        { code },
+        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
+      );
+      const payload = (result.payload ?? {}) as { origin?: string | null; app?: SessionLinkApp; error?: string; message?: string };
+      if (result.ok) return { ok: true, origin: payload.origin ?? null, app: payload.app ?? "other" };
+      return { ok: false, status: result.status, error: payload.error, message: payload.message };
+    },
     approveSessionLink: async (code, csrfToken) => {
       const result = await requestJsonAllowError<{ error?: string; message?: string }>(
         "POST",
