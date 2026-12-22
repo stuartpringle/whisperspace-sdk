@@ -13,7 +13,8 @@
     ".": "./src/index.ts",
     "./platform-client": "./src/platformClient.ts",
     "./shop": "./src/shop.ts",
-    "./loot-item": "./src/lootItem.ts"
+    "./loot-item": "./src/lootItem.ts",
+    "./session-link": "./src/sessionLink.ts"
   },
   "sideEffects": false,
   "devDependencies": {
