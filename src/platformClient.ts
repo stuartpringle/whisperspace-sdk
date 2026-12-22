@@ -909,11 +909,11 @@ export type PlatformClient = {
   /** Any member: change the party's stash, credits or ship (merged on the server). "take" answers with the items taken. */
   changeCampaignParty: (id: string, change: CampaignPartyChange, csrfToken?: string) => Promise<NpcResult<{ party: CampaignParty; taken?: CampaignPartyItem[] }>>;
   /** GM: open or close downtime, set its note, or clear the answered actions. */
-  setCampaignDowntime: (id: string, change: { open?: boolean; note?: string | null; clearDone?: boolean }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  setCampaignDowntime: (id: string, change: { open?: boolean; visibility?: "private" | "table"; note?: string | null; clearDone?: boolean }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   /** A player (while downtime is open) for their seat; the GM for any seat. */
   addCampaignDowntimeAction: (id: string, action: { text: string; seatId?: string }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
-  /** A player: their own unanswered action's text; the GM: anything (result, done). */
-  updateCampaignDowntimeAction: (id: string, actionId: string, change: Partial<Pick<CampaignDowntimeAction, "text" | "result" | "done">>, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  /** A player: their own unanswered action's text; the GM: anything (result, done, resultShown). */
+  updateCampaignDowntimeAction: (id: string, actionId: string, change: Partial<Pick<CampaignDowntimeAction, "text" | "result" | "done" | "resultShown">>, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   removeCampaignDowntimeAction: (id: string, actionId: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   /** Your journal entries, and the ones others shared with the table. */
   listCampaignJournal: (id: string) => Promise<NpcResult<{ items: CampaignJournalEntry[] }>>;

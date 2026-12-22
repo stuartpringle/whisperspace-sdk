@@ -58,9 +58,15 @@ export type CampaignPartyChange =
   | { op: "take"; itemIds: string[]; credits?: number; to?: string }
   | { op: "ship"; ship: CampaignShip | null };
 
-export type CampaignDowntimeAction = { id: string; seatId: string; text: string; result?: string; done: boolean };
-/** Between sessions: the GM opens downtime (with a note: "Two weeks pass on Kepler Station"), players write what they do, the GM answers. */
-export type CampaignDowntime = { open: boolean; note?: string; actions: CampaignDowntimeAction[] };
+/** resultShown: the GM showed this answer (and the action) to the whole table. */
+export type CampaignDowntimeAction = { id: string; seatId: string; text: string; result?: string; done: boolean; resultShown?: boolean };
+/**
+ * Between sessions: the GM opens downtime (with a note: "Two weeks pass on Kepler Station"), players write what they do, the GM answers.
+ * visibility: "private" (the default) shows players only their own seat's actions; "table" shows everyone's actions, while
+ * answers stay with their player unless the GM shows one to everyone.
+ */
+export type CampaignDowntimeVisibility = "private" | "table";
+export type CampaignDowntime = { open: boolean; visibility?: CampaignDowntimeVisibility; note?: string; actions: CampaignDowntimeAction[] };
 
 /** A named shop the GM can open in the VTT room's Shop. Players see the name and notes of shown ones. */
 export type CampaignMerchant = { id: string; name: string; notes?: string; shop: ShopSettings; shown: boolean };
@@ -159,7 +165,7 @@ export const CAMPAIGN_LIMITS = {
 export const emptyCampaignParty = (): CampaignParty => ({ credits: 0, items: [], history: [] });
 export const emptyCampaignState = (): CampaignState => ({
   modules: [], quests: [], log: [], factions: [], seats: [], characterRule: "either", pregens: [], shown: [],
-  party: emptyCampaignParty(), downtime: { open: false, actions: [] }, merchants: [], lore: [],
+  party: emptyCampaignParty(), downtime: { open: false, visibility: "private", actions: [] }, merchants: [], lore: [],
 });
 
 /** A journal entry: a member's own notes, private (only they see it) or shared with the table. */
