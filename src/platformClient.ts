@@ -1,6 +1,6 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { ModuleStyle } from "./moduleStyle";
-import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
+import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -931,6 +931,12 @@ export type PlatformClient = {
   updateCampaignJournal: (id: string, entryId: string, change: Partial<{ title: string; text: string; shared: boolean }>, csrfToken?: string) => Promise<NpcResult<{ entry: CampaignJournalEntry }>>;
   /** Yours, or (a GM) one shared with the table. */
   removeCampaignJournal: (id: string, entryId: string, csrfToken?: string) => Promise<NpcResult<{ ok: true }>>;
+  /** The Transcribinator's session recaps for the campaign (any member). */
+  getCampaignRecaps: (id: string) => Promise<NpcResult<CampaignRecaps>>;
+  /** GM: which Transcribinator campaign is linked, and the ones they could link. */
+  getCampaignTranscribinator: (id: string) => Promise<NpcResult<CampaignTranscribinator>>;
+  /** GM: link one of their Transcribinator campaigns (null unlinks). */
+  setCampaignTranscribinator: (id: string, campaignId: string | null, csrfToken?: string) => Promise<NpcResult<{ linked: CampaignTranscribinator["linked"] }>>;
   /** A signed link to one of a module's files, for anyone who may have it; lasting (pictures only) never expires. */
   getModuleFileLink: (listId: string, fileId: string, options?: { lasting?: boolean }) => Promise<NpcResult<{ url: string; expiresAt: string | null }>>;
   /** Publish a version of your module. skipped: members left out (private). */
@@ -1632,6 +1638,9 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     addCampaignJournal: (id, entry, csrfToken) => npcRequest("POST", `campaigns/${encodeURIComponent(id)}/journal`, { json: entry, csrfToken }),
     updateCampaignJournal: (id, entryId, change, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/journal/${encodeURIComponent(entryId)}`, { json: change, csrfToken }),
     removeCampaignJournal: (id, entryId, csrfToken) => npcRequest("DELETE", `campaigns/${encodeURIComponent(id)}/journal/${encodeURIComponent(entryId)}`, { csrfToken }),
+    getCampaignRecaps: (id) => npcRequest("GET", `campaigns/${encodeURIComponent(id)}/recaps`),
+    getCampaignTranscribinator: (id) => npcRequest("GET", `campaigns/${encodeURIComponent(id)}/transcribinator`),
+    setCampaignTranscribinator: (id, campaignId, csrfToken) => npcRequest("PUT", `campaigns/${encodeURIComponent(id)}/transcribinator`, { json: { campaignId }, csrfToken }),
     getModuleFileLink: (listId, fileId, options) =>
       npcRequest("GET", `community/lists/${encodeURIComponent(listId)}/files/${encodeURIComponent(fileId)}/link${options?.lasting ? "?lasting=1" : ""}`),
     publishModuleVersion: (id, fields, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/versions`, { json: fields, csrfToken }),

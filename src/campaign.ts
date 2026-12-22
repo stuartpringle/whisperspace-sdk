@@ -168,6 +168,32 @@ export const emptyCampaignState = (): CampaignState => ({
   party: emptyCampaignParty(), downtime: { open: false, visibility: "private", actions: [] }, merchants: [], lore: [],
 });
 
+// ---- session recaps (The Transcribinator) ---------------------------------------------------------
+// Recaps live on the Transcribinator; rules-api reads them live with a read key the Transcribinator
+// gave for the linking GM's account (GET /campaigns/:id/recaps).
+
+/** One of the GM's Transcribinator campaigns. */
+export type TranscribinatorCampaign = { id: string; name: string; url?: string };
+
+/** GET /campaigns/:id/transcribinator (GM). connected: the GM's account is linked to the Transcribinator. */
+export type CampaignTranscribinator = {
+  connected: boolean;
+  linked: { campaignId: string; name: string; url?: string } | null;
+  campaigns?: TranscribinatorCampaign[];
+  error?: string;
+};
+
+/** A session recap, newest first. url: its page on the Transcribinator (Discord sign-in). */
+export type CampaignRecap = { id: string; date: string | null; n?: number; title: string; summary: string; hasNotes: boolean; url?: string; thumb?: string };
+
+/** GET /campaigns/:id/recaps (any member). relink: the linking GM's key is gone; unavailable: the Transcribinator didn't answer. */
+export type CampaignRecaps = {
+  linked: boolean;
+  campaign?: { name: string; url?: string };
+  sessions: CampaignRecap[];
+  status: "ok" | "relink" | "unavailable";
+};
+
 /** A journal entry: a member's own notes, private (only they see it) or shared with the table. */
 export type CampaignJournalEntry = {
   id: string;
