@@ -1676,3 +1676,4 @@ export * from "./moduleDocument";
 export * from "./creatorKit";
 export * from "./campaign";
 export * from "./shop";
+export * from "./lootItem";

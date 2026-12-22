@@ -12,7 +12,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./platform-client": "./src/platformClient.ts",
-    "./shop": "./src/shop.ts"
+    "./shop": "./src/shop.ts",
+    "./loot-item": "./src/lootItem.ts"
   },
   "sideEffects": false,
   "devDependencies": {
