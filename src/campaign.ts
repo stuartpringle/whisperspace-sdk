@@ -26,7 +26,12 @@ export type CampaignFaction = { id: string; name: string; standing: number; note
 /** What players may pick: their own characters, the campaign's pregens, or either. */
 export type CampaignCharacterRule = "own" | "pregens" | "either";
 /** A seat as stored (GM's state): `userId` once a player with an account sits in it. */
-export type CampaignSeatRecord = { id: string; name: string; userId?: string; characterId?: string; pregenId?: string; obr?: { id: string; name: string } };
+/** The VTTs a seat can link a player in, one player each: Owlbear (`obr`, its player id) and Foundry (`foundry`, its user id). */
+export const CAMPAIGN_VTTS = ["obr", "foundry"] as const;
+export type CampaignVtt = (typeof CAMPAIGN_VTTS)[number];
+/** The VTT player a seat is linked to. */
+export type CampaignVttLink = { id: string; name: string };
+export type CampaignSeatRecord = { id: string; name: string; userId?: string; characterId?: string; pregenId?: string } & Partial<Record<CampaignVtt, CampaignVttLink>>;
 export type CampaignShownKind = "handout" | "portrait" | "clue";
 /** Something shown to players at the table (by the VTT), for them to read again. `to`: only those VTT players. */
 export type CampaignShown = { id: string; kind: CampaignShownKind; title: string; text?: string; imageUrl?: string; listId?: string; to?: string[]; at: string };
@@ -110,8 +115,10 @@ export type CampaignSeat = {
   /** gmHeld: one of the GM's characters (a pregen the GM holds for them); shared: public, so anyone can open it. */
   character: { id: string; name: string; gmHeld: boolean; shared: boolean } | null;
   pregenId?: string;
-  /** GM only: the VTT player in this seat. */
-  obr?: { id: string; name: string };
+  /** GM only: the Owlbear player in this seat. */
+  obr?: CampaignVttLink;
+  /** GM only: the Foundry user in this seat. */
+  foundry?: CampaignVttLink;
 };
 export type CampaignPregen = { id: string; name: string; taken: boolean };
 /** A GM of the campaign: the owner, or a co-GM. */
@@ -274,9 +281,9 @@ export const loreLinksAsText = (text: string): string => loreLinkParts(text).map
 /** A join link's preview (GET /campaigns/join?code=): the campaign, and seats someone could take. */
 export type CampaignJoinPreview = { campaign: { id: string; name: string; gm: string | null }; member: boolean; seats: Array<{ id: string; name: string }> };
 
-/** The seat linked to a VTT player, if any. */
-export function campaignSeatForVttPlayer(campaign: Pick<Campaign, "seats">, vttPlayerId: string): CampaignSeat | null {
-  return campaign.seats.find((s) => s.obr?.id === vttPlayerId) ?? null;
+/** The seat linked to a player in a VTT (Owlbear unless `vtt` says), if any. */
+export function campaignSeatForVttPlayer(campaign: Pick<Campaign, "seats">, vttPlayerId: string, vtt: CampaignVtt = "obr"): CampaignSeat | null {
+  return campaign.seats.find((s) => s[vtt]?.id === vttPlayerId) ?? null;
 }
 export const newCampaignItemId = (): string => Math.random().toString(36).slice(2, 12);
 /** "ABCDE-FGHJK": an invite code as people read it out. */

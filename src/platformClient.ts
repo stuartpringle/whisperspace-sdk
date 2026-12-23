@@ -1,6 +1,6 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { ModuleStyle } from "./moduleStyle";
-import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary } from "./campaign";
+import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary, CampaignVtt, CampaignVttLink } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
 import type { NpcGenerateInput, NpcGenerateQuestion } from "./npcGenerate";
@@ -903,7 +903,7 @@ export type PlatformClient = {
   /** GM: a seat for a player who doesn't sign in. */
   addCampaignSeat: (id: string, name: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   /** GM: rename a seat, link it to a VTT player (null unlinks), or give it a character (yours or the seat's player's; null: none). */
-  updateCampaignSeat: (id: string, seatId: string, change: { name?: string; obr?: { id: string; name: string } | null; characterId?: string | null }, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
+  updateCampaignSeat: (id: string, seatId: string, change: { name?: string; characterId?: string | null } & Partial<Record<CampaignVtt, CampaignVttLink | null>>, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   /** GM: remove a seat (a player with an account in it leaves the campaign). */
   removeCampaignSeat: (id: string, seatId: string, csrfToken?: string) => Promise<NpcResult<{ campaign: Campaign }>>;
   /** GM (the VTT): record something shown to players, for them to read again. */
