@@ -1,5 +1,6 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { LoreEntry } from "./lore";
+import { PLACE_KIND_LABEL, type PlaceCard, type PlaceDetails, type PlaceKind, type PlaceSurroundings } from "./places";
 import type { ModuleStyle } from "./moduleStyle";
 import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary, CampaignVtt, CampaignVttLink } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
@@ -316,6 +317,8 @@ export type ModuleDetails = {
   clocks?: ModuleClock[];
   /** Its people, places, things and rumours, linked from its text as [[Name]] (lore.ts). shown: players know it from the start. */
   lore?: LoreEntry[];
+  /** What makes it a place, not an adventure (places.ts). */
+  place?: PlaceDetails;
   /** Optional parts switched on (MODULE_TOOLS). */
   tools?: ModuleTool[];
   /** Files the module carries (moduleFiles.ts): the PDF, maps, pictures. */
@@ -323,7 +326,7 @@ export type ModuleDetails = {
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
-export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote" | "mature">;
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote" | "mature"> & { place?: PlaceCard };
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -346,7 +349,11 @@ export type ModuleFields = {
   module?: ModuleDetails | null;
   version?: ModuleVersion | null;
   latestVersion?: ModuleVersion | null;
+  /** Browsing only: an adventure, or a place (isModuleList, isPlaceList read either shape). */
   isModule?: boolean;
+  isPlace?: boolean;
+  /** A place that isn't yours: `module` is what players may read; ask with { gm: true } for the rest. */
+  gmHidden?: boolean;
 };
 /** A public list as anyone sees it (count = its public and official NPCs). */
 export type CommunityNpcList = {
@@ -396,7 +403,8 @@ export function moduleAiText(module: Pick<ModuleCard, "aiUse" | "aiNote">): stri
 export function moduleFacts(module: ModuleCard): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
-  return [module.mature ? MODULE_MATURE_LABEL : null, module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
+  const { place } = module;
+  return [place ? `${PLACE_KIND_LABEL[place.kind]}${place.parentName ? ` in ${place.parentName}` : ""}` : null, module.mature ? MODULE_MATURE_LABEL : null, module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -528,8 +536,9 @@ export type ModerationTarget = {
   npcType?: string;
   /** list */
   description?: string | null;
-  /** list: true when it is a module (link to the module page) */
+  /** list: true when it is a module, or a place (link to its page) */
   isModule?: boolean;
+  isPlace?: boolean;
 };
 export type ContentReport = {
   id: string;
@@ -843,7 +852,8 @@ export type PlatformClient = {
   /** A stat-block request you made: status, then the questions or the saved drafts. */
   getNpcGenerateJob: (id: string) => Promise<NpcResult<{ job: NpcGenerateJob }>>;
   /** Your lists by name (given an NPC id, { homebrew: id } or { official: key }, each says whether it holds it), and the public lists you follow. */
-  listNpcLists: (contains?: string | { homebrew: string } | { official: string }) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
+  /** `gm`: with the GM content of the places you follow. */
+  listNpcLists: (contains?: string | { homebrew: string } | { official: string } | { gm: true }) => Promise<NpcResult<{ items: NpcList[]; following?: CommunityNpcList[] }>>;
   /** Public lists need a display name (`409 display_name_required`). */
   createNpcList: (fields: { name: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   updateNpcList: (id: string, fields: { name?: string; description?: string | null; visibility?: NpcListVisibility }, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
@@ -870,8 +880,11 @@ export type PlatformClient = {
   setDisplayName: (displayName: string, csrfToken?: string) => Promise<NpcResult<{ displayName: string }>>;
   /** Public lists with at least one NPC others can see; `q` searches name, description and author. */
   /** Public lists; type: only modules, or only plain lists. */
-  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "list"; length?: ModuleLength; ai?: "none"; mature?: "hide"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
-  getCommunityList: (id: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  listCommunityLists: (options?: { q?: string; sort?: "popular" | "new"; type?: "module" | "place" | "list"; kind?: PlaceKind; length?: ModuleLength; ai?: "none"; mature?: "hide"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: CommunityNpcList[] }>>;
+  /** `gm`: a place with its GM content (places.ts); without it, `gmHidden` says some was left out. false: as players see it, for its author too. */
+  getCommunityList: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Where a place is, and what's inside it. */
+  getPlaceSurroundings: (id: string) => Promise<NpcResult<PlaceSurroundings>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
   followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
@@ -1568,9 +1581,11 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
           ? `npc-lists?npc=${encodeURIComponent(contains)}`
           : contains && "homebrew" in contains
             ? `npc-lists?homebrew=${encodeURIComponent(contains.homebrew)}`
-            : contains
+            : contains && "official" in contains
               ? `npc-lists?official=${encodeURIComponent(contains.official)}`
-              : "npc-lists"
+              : contains
+                ? "npc-lists?gm=1"
+                : "npc-lists"
       ),
     createNpcList: (fields, csrfToken) => npcRequest("POST", "npc-lists", { json: fields, csrfToken }),
     updateNpcList: (id, fields, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}`, { json: fields, csrfToken }),
@@ -1596,6 +1611,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       if (options.q) query.set("q", options.q);
       if (options.sort) query.set("sort", options.sort);
       if (options.type) query.set("type", options.type);
+      if (options.kind) query.set("kind", options.kind);
       if (options.length) query.set("length", options.length);
       if (options.ai) query.set("ai", options.ai);
       if (options.mature) query.set("mature", options.mature);
@@ -1604,7 +1620,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       const qs = query.toString();
       return npcRequest("GET", `community/lists${qs ? `?${qs}` : ""}`);
     },
-    getCommunityList: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}`),
+    getCommunityList: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
+    getPlaceSurroundings: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/place`),
     followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
@@ -1707,6 +1724,7 @@ export * from "./contentAi";
 export * from "./moduleStyle";
 export * from "./moduleDocument";
 export * from "./lore";
+export * from "./places";
 export * from "./creatorKit";
 export * from "./campaign";
 export * from "./shop";

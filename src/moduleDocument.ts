@@ -14,6 +14,7 @@ import { moduleFacts, MODULE_LENGTH_LABEL, HOMEBREW_KIND_LABEL, type HomebrewKin
 import { moduleHasTool, moduleMemberKey } from "./moduleBlocks";
 import { moduleFlow } from "./moduleFlow";
 import { loreLinksAsText } from "./lore";
+import { shopSummary } from "./shop";
 import { isModuleImage, mapPinText, moduleFileTitle, sectionMapPins } from "./moduleFiles";
 import { handoutFromEntry } from "./handout";
 import { rollTableDie, rollTableFromEntry, rollTableRanges } from "./rollTable";
@@ -80,6 +81,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
 
   out.push({ kind: "heading", level: 1, text: input.title });
   if (module.blurb?.trim()) out.push({ kind: "text", role: "body", text: module.blurb.trim() });
+  body(module.place?.about);
 
   if (module.synopsis?.trim() || module.background?.trim()) {
     out.push({ kind: "heading", level: 2, text: "For the GM" });
@@ -109,6 +111,19 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
       head: ["Clock", "Segments", "Ticks", "When it fills"],
       rows: module.clocks.map((c) => [c.name, String(c.size), c.everyRounds ? `Every ${c.everyRounds} round${c.everyRounds === 1 ? "" : "s"}` : "When the GM says", c.whenFull ?? ""]),
     });
+  }
+
+  // A place's shops.
+  const merchants = module.place?.merchants ?? [];
+  if (merchants.length) {
+    out.push({ kind: "heading", level: 2, text: "Merchants" });
+    for (const m of merchants) {
+      out.push({ kind: "heading", level: 3, text: m.name });
+      const prices = shopSummary(m.shop);
+      if (prices) out.push({ kind: "text", role: "caption", text: prices });
+      body(m.notes);
+      if (m.shop.stock?.length) body(`Sells: ${m.shop.stock.join(", ")}.`);
+    }
   }
 
   for (const section of sections) {

@@ -51,8 +51,10 @@ export function blockText(block: ModuleBlock): string | null {
 }
 
 /** Everything written in a module that can hold lore links ([[Name]]). */
-export function moduleTexts(module: Pick<ModuleDetails, "synopsis" | "background" | "hooks" | "clocks" | "lore" | "sections">): string[] {
+export function moduleTexts(module: Pick<ModuleDetails, "synopsis" | "background" | "hooks" | "clocks" | "lore" | "place" | "sections">): string[] {
   return [
+    module.place?.about,
+    ...(module.place?.merchants ?? []).map((m) => m.notes),
     module.synopsis,
     module.background,
     ...(module.hooks ?? []).map((h) => h.text),
