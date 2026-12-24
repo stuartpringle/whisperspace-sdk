@@ -355,6 +355,8 @@ export type ModuleChanges = {
   changed: ModuleChangeItem[];
   /** The module itself changed: details, story, clocks or sections. */
   sectionsChanged: boolean;
+  /** How many "modules only" entries changed too, left out unless GM content was asked for. */
+  gmHidden?: number;
 };
 export type ModuleChangeItem = { type: "npc" | "homebrew"; id: string; name: string; kind?: HomebrewKind };
 /** Unpublished changes: since the latest version (null: none yet); skipped: private members a version leaves out; any: something to publish. */
@@ -908,7 +910,7 @@ export type PlatformClient = {
   /** Where a place is, and what's inside it. */
   getPlaceSurroundings: (id: string) => Promise<NpcResult<PlaceSurroundings>>;
   /** The places a module uses, then what those are inside; for a place, what it's inside. `gm`: with their GM content. */
-  getSetting: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ places: SettingPlace[] }>>;
+  getSetting: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ places: SettingPlace[]; /** Outer places left out, when there was too much for one answer. */ left?: number }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. stay: keep to it when a new one is out (default: for an older one). */
   followList: (id: string, csrfToken?: string, versionId?: string, stay?: boolean) => Promise<NpcResult<{ list: CommunityNpcList }>>;
@@ -988,7 +990,7 @@ export type PlatformClient = {
   /** A module's versions, and the one you see. */
   getModuleVersions: (id: string) => Promise<NpcResult<{ items: ModuleVersion[]; current: string | null }>>;
   /** What changed between two versions (to: default the latest). */
-  getModuleChanges: (id: string, from: string, to?: string) => Promise<NpcResult<ModuleChanges>>;
+  getModuleChanges: (id: string, from: string, to?: string, options?: { gm?: boolean }) => Promise<NpcResult<ModuleChanges>>;
   /** Your module's unpublished changes: what a version published now would change since the latest (owner). */
   getUnpublishedModuleChanges: (id: string) => Promise<NpcResult<UnpublishedModuleChanges>>;
   /** You've read what's new in a list you follow (its `updated`), up to that version. */
@@ -1698,8 +1700,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     withdrawModuleVersion: (id, versionId, csrfToken) =>
       npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`, { csrfToken }),
     getModuleVersions: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/versions`),
-    getModuleChanges: (id, from, to) =>
-      npcRequest("GET", `community/lists/${encodeURIComponent(id)}/changes?${new URLSearchParams({ from, ...(to ? { to } : {}) })}`),
+    getModuleChanges: (id, from, to, options) =>
+      npcRequest("GET", `community/lists/${encodeURIComponent(id)}/changes?${new URLSearchParams({ from, ...(to ? { to } : {}) })}${options?.gm ? "&gm=1" : ""}`),
     unfollowList: (id, csrfToken) => npcRequest("DELETE", `community/lists/${encodeURIComponent(id)}/follow`, { csrfToken }),
     listHomebrew: (options = {}) => {
       const query = new URLSearchParams();
