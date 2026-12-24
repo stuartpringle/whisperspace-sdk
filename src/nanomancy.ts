@@ -125,6 +125,37 @@ export function nanomancyTextForNd(text: string, nd: number): string {
     .replace(/\bND\b/g, String(n));
 }
 
+/** An effect's DC as a number (`counterDc`: the roll being countered). */
+export function resolveNanomancyDC(dc: NanomancyEffect["dc"], nd: number, counterDc: number): number {
+  if (dc === "9-nd") return Math.max(0, 9 - nd);
+  if (dc === "counter") return Math.max(0, Math.trunc(counterDc));
+  return Math.max(0, Math.trunc(dc));
+}
+
+export type NanomancyOutcome = "extreme_success" | "success" | "failure" | "extreme_failure" | "auto_fail_nd0";
+
+/** `extremeBy`: how far over the DC an extreme success is (rules/stress.ts extremeSuccessBy). */
+export function resolveNanomancyOutcome(total: number, dc: number, effectiveNd: number, extremeBy = 4): NanomancyOutcome {
+  if (effectiveNd <= 0) return "auto_fail_nd0";
+  const delta = total - dc;
+  if (delta >= extremeBy) return "extreme_success";
+  if (delta >= 0) return "success";
+  if (delta <= -4) return "extreme_failure";
+  return "failure";
+}
+
+/** Extra damage on a critical hit, by how far the roll beat the DC (rules, Critical Hits). */
+const critExtra = (margin: number): number => (margin >= 9 ? 4 : margin >= 7 ? 3 : margin >= 4 ? 2 : 0);
+
+/** An extreme success: "use the critical hit table; instead of extra damage, raise the ND for the effect by that much" (the area's ND stays). */
+export const nanomancyNdBoost = (outcome: NanomancyOutcome, margin: number): number => (outcome === "extreme_success" ? critExtra(margin) : 0);
+
+/** What a cast does to the caster: its stress cost; on an extreme failure +1 more, or 1 unmitigated damage if that "would raise your stress above 4". */
+export function nanomancyBacklash(outcome: NanomancyOutcome, stress: number, cost: number): { stress: number; damage: number } {
+  if (outcome !== "extreme_failure") return { stress: cost, damage: 0 };
+  return stress + cost + 1 > 4 ? { stress: cost, damage: 1 } : { stress: cost + 1, damage: 0 };
+}
+
 /** NPC Special slots (rules: one for most enemies, two or three for dangerous ones). */
 export const NPC_SPECIAL_SLOTS = 3;
 

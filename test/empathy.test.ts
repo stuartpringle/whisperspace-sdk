@@ -79,3 +79,19 @@ test("abilities as NPC Specials: cost read, passives have none, quick empath fil
   assert.equal(out.competencies.social, 3);
   assert.equal(withNpcEmpathy({ ...base, ...out }, "pusher").specials!.length, 3);
 });
+
+test("an ability's DC with the stress and Composure of the moment", async () => {
+  const { empathyDc, EMPATHIC_ABILITIES } = await import("../src/empathy");
+  const at = { stress: 2, targetStress: 3 };
+  assert.deepEqual(["10", "8 + stress", "12 - target’s stress", "6 + target’s stress", "-"].map((dc) => empathyDc(dc, at)), [10, 10, 9, 9, null]);
+  assert.equal(empathyDc("10", { ...at, composure: 2 }), 12);
+  for (const a of EMPATHIC_ABILITIES) assert.equal(empathyDc(a.dc, at) === null, a.actionMax === 0, a.name);
+});
+
+test("check dice: bonus keeps the highest, penalty the lowest", async () => {
+  const { rollCheckDice } = await import("../src/roll");
+  const seq = (...n: number[]) => () => (n.shift()! - 1) / 12;
+  assert.deepEqual(rollCheckDice(0, seq(7)), { dice: [7], kept: 7 });
+  assert.deepEqual(rollCheckDice(2, seq(3, 11, 5)), { dice: [3, 11, 5], kept: 11 });
+  assert.deepEqual(rollCheckDice(-3, seq(3, 11, 5)), { dice: [3, 11, 5], kept: 3 });
+});

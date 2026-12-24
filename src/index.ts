@@ -17,6 +17,7 @@ export * from "./npcTemplates";
 export * from "./npcStatBlock";
 export * from "./npcSpecialUse";
 export * from "./nanomancy";
+export * from "./stress";
 export * from "./empathy";
 export * from "./npcGenerate";
 export * from "./lootTable";

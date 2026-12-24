@@ -92,6 +92,17 @@ export function empathyCostLabel(a: Pick<EmpathicAbility, "actionMin" | "actionM
   return `${a.actionMin} to ${a.actionMax} actions`;
 }
 
+/**
+ * An ability's DC as a number: "8 + stress" with your stress, "12 - target's stress" and "6 + target's stress" with
+ * theirs; an unwilling target adds its Composure rank. Null for a passive ability (nothing to roll).
+ */
+export function empathyDc(dc: string, at: { stress: number; targetStress?: number; composure?: number }): number | null {
+  const m = String(dc).trim().match(/^(\d+)(?:\s*([+-])\s*(target[’']s\s+)?stress)?$/i);
+  if (!m) return null;
+  const stress = !m[2] ? 0 : (m[3] ? at.targetStress ?? 0 : at.stress) * (m[2] === "-" ? -1 : 1);
+  return Math.max(0, Number(m[1]) + stress + (at.composure ?? 0));
+}
+
 /** Prefix that marks an NPC Special as an Empathic Ability. */
 export const NPC_EMPATHY_SPECIAL_PREFIX = "Empathy: ";
 export const isEmpathyNpcSpecial = (special: Pick<NpcSpecial, "name">) => special.name.startsWith(NPC_EMPATHY_SPECIAL_PREFIX);

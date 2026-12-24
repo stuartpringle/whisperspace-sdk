@@ -15,3 +15,10 @@ export function buildWhisperspaceSkillNotation(opts: {
 
   return `${base} # ${opts.label}${modSuffix}`;
 }
+
+/** Rolls 1d12 with bonus (+) or penalty (-) dice, at most 2: every die, and the one that counts (the highest or the lowest). */
+export function rollCheckDice(netDice: number, random: () => number = Math.random): { dice: number[]; kept: number } {
+  const net = Math.max(-2, Math.min(2, Math.trunc(netDice)));
+  const dice = Array.from({ length: 1 + Math.abs(net) }, () => 1 + Math.floor(random() * 12));
+  return { dice, kept: net < 0 ? Math.min(...dice) : Math.max(...dice) };
+}
