@@ -31,6 +31,8 @@ export async function calcAttack(opts: {
   useDC: number;
   weaponDamage: number;
   label?: string;
+  /** How far over the DC a critical hit is: 4 (default), or 6 for a character at stress 6-8. */
+  extremeBy?: number;
 }): Promise<CalcAttackOutcome> {
   return postJson<CalcAttackOutcome>("/attack", opts);
 }

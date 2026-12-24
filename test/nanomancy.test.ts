@@ -20,10 +20,13 @@ function chapterRows(): Array<{ field: string; cells: string[] }> {
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node !== "object") return;
-    const n = node as { type?: string; rows?: Array<Array<{ text?: string }>> };
+    const n = node as { type?: string; rows?: Array<Array<{ text?: string; blocks?: Array<{ text?: string; items?: Array<{ text: string }> }> }>> };
     if (n.type === "table" && n.rows) {
       for (const row of n.rows) {
-        const cells = row.slice(0, 6).map((c) => String(c?.text ?? "").trim());
+        const cells = row.slice(0, 6).map((c) =>
+          // The text, then its list of outcomes ("Extreme success: ...") as sentences.
+          [String(c?.text ?? "").trim(), ...(c?.blocks ?? []).flatMap((b) => [b.text, ...(b.items ?? []).map((i) => i.text)]).filter((t): t is string => !!t?.trim()).map((t) => t.trim().replace(/([^.])$/, "$1."))].join(" ").trim()
+        );
         const heading = /^(\w+) Effects$/.exec(cells[0]);
         if (heading && cells[1] === cells[0]) field = heading[1].toLowerCase();
         else if (field && cells.length === 6 && cells[0] && cells[0] !== "Name") rows.push({ field, cells });

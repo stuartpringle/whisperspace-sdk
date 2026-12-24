@@ -8,10 +8,10 @@ import type { NpcSpecial } from "./npc";
 
 export type CheckOutcome = "extreme_success" | "success" | "failure" | "extreme_failure";
 
-/** Core rule: success if total >= DC; beating or missing the DC by 4+ is extreme. */
-export function checkOutcome(total: number, dc: number): CheckOutcome {
+/** Core rule: success if total >= DC; beating or missing the DC by 4+ is extreme (`extremeBy`: 6 for a character at stress 6-8, successes only). */
+export function checkOutcome(total: number, dc: number, extremeBy = 4): CheckOutcome {
   const margin = Math.trunc(total) - Math.trunc(dc);
-  if (margin >= 4) return "extreme_success";
+  if (margin >= extremeBy) return "extreme_success";
   if (margin >= 0) return "success";
   if (margin <= -4) return "extreme_failure";
   return "failure";
