@@ -1,6 +1,6 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { LoreEntry } from "./lore";
-import { PLACE_KIND_LABEL, type PlaceCard, type PlaceDetails, type PlaceKind, type PlaceSurroundings } from "./places";
+import { PLACE_KIND_LABEL, type PlaceCard, type PlaceDetails, type ModulePlaceRef, type PlaceKind, type PlaceSurroundings, type SettingPlace } from "./places";
 import type { ModuleStyle } from "./moduleStyle";
 import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary, CampaignVtt, CampaignVttLink } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
@@ -101,7 +101,21 @@ export type CharacterPasswordActionResult = {
   email?: string;
 };
 
-export type NpcVisibility = "private" | "public" | "official";
+/**
+ * Who has an NPC or homebrew entry. "module": not in the community, but part of its owner's shared modules and
+ * places; people who have one of those see it there once they ask for GM content ({ gm: true }).
+ */
+export type ContentVisibility = "private" | "module" | "public" | "official";
+export const CONTENT_VISIBILITY_LABEL: Record<ContentVisibility, string> = { private: "Private", module: "Modules only", public: "Public", official: "Official" };
+export const CONTENT_VISIBILITY_HINT: Record<ContentVisibility, string> = {
+  private: "Only you",
+  module: "Only in your shared modules and places, for GMs who have them",
+  public: "Anyone can find it in the community",
+  official: "Shown to everyone",
+};
+/** Is it part of a module others get? (Everything but private.) */
+export const inSharedModules = (item: { visibility: ContentVisibility }): boolean => item.visibility !== "private";
+export type NpcVisibility = ContentVisibility;
 export type NpcListScope = "default" | "official" | "public" | "mine" | "all";
 export type NpcImageKind = "portrait" | "token";
 export type NpcMeta = {
@@ -241,14 +255,17 @@ export function officialKeyName(key: string): string {
 /**
  * One piece of a section, in order: GM notes (`text`), text to read out (`readAloud`, the handout
  * Markdown subset), a clue (needs the "paths" tool to show), a module member (`member`), or one of
- * the module's files (`file`: a map to place, a PDF to open).
+ * the module's files (`file`: a map to place, a PDF to open). `place`: it's from a place the module uses
+ * (its id, in module.places), not the module's own.
  */
 export type ModuleBlock =
   | { id: string; type: "text"; text: string }
   | { id: string; type: "readAloud"; text: string }
   | ({ type: "clue" } & ModuleClue)
-  | { id: string; type: "member"; member: ModuleMemberRef }
-  | { id: string; type: "file"; fileId: string; /** How a picture prints: in the column when absent. */ display?: ModulePictureDisplay };
+  | { id: string; type: "member"; member: ModuleMemberRef; place?: string }
+  | { id: string; type: "file"; fileId: string; /** How a picture prints: in the column when absent. */ display?: ModulePictureDisplay; place?: string }
+  /** A shop: a place's (places.ts), in the place's own section or one of a module set there. */
+  | { id: string; type: "merchant"; merchantId: string; place?: string };
 export type ModuleBlockType = ModuleBlock["type"];
 /**
  * Optional parts of a module, switched on per module: "paths" (clues and leads between sections,
@@ -319,6 +336,8 @@ export type ModuleDetails = {
   lore?: LoreEntry[];
   /** What makes it a place, not an adventure (places.ts). */
   place?: PlaceDetails;
+  /** The places it uses (an adventure's; places.ts): its sections can hold what they have. */
+  places?: ModulePlaceRef[];
   /** Optional parts switched on (MODULE_TOOLS). */
   tools?: ModuleTool[];
   /** Files the module carries (moduleFiles.ts): the PDF, maps, pictures. */
@@ -326,7 +345,7 @@ export type ModuleDetails = {
   sections: ModuleSection[];
 };
 /** What browsing shows of a module: the details of its latest version (before the first, the live module). */
-export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote" | "mature"> & { place?: PlaceCard };
+export type ModuleCard = Pick<ModuleDetails, "cover" | "blurb" | "tierMin" | "tierMax" | "playersMin" | "playersMax" | "length" | "aiUse" | "aiNote" | "mature"> & { place?: PlaceCard; /** Names of the shared places it uses. */ places?: string[] };
 export type ModuleVersion = { id: string; number: number; label: string; changelog: string | null; createdAt: string };
 /** What changed between two versions of a module. */
 export type ModuleChanges = {
@@ -400,11 +419,12 @@ export function moduleAiText(module: Pick<ModuleCard, "aiUse" | "aiNote">): stri
 }
 
 /** "Mature · One-shot · Enemy tier 1–3 · 3–5 players · Made without AI" (tiers are the NPCs', 0–5). */
-export function moduleFacts(module: ModuleCard): string {
+const setIn = (places: ModuleCard["places"] | ModulePlaceRef[]) => (places?.length ? `Set in ${places.map((p) => (typeof p === "string" ? p : p.name)).join(", ")}` : null);
+export function moduleFacts(module: Omit<ModuleCard, "places"> & { places?: ModuleCard["places"] | ModulePlaceRef[] }): string {
   const tier = rangeText(module.tierMin, module.tierMax);
   const players = rangeText(module.playersMin, module.playersMax);
   const { place } = module;
-  return [place ? `${PLACE_KIND_LABEL[place.kind]}${place.parentName ? ` in ${place.parentName}` : ""}` : null, module.mature ? MODULE_MATURE_LABEL : null, module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
+  return [place ? `${PLACE_KIND_LABEL[place.kind]}${place.parentName ? ` in ${place.parentName}` : ""}` : null, module.mature ? MODULE_MATURE_LABEL : null, setIn(module.places), module.length ? MODULE_LENGTH_LABEL[module.length] : null, tier ? `Enemy tier ${tier}` : null, players ? `${players} players` : null, moduleAiText(module)].filter(Boolean).join(" · ");
 }
 
 /** A homebrew gear entry: a template in the rules API's gear-data shape (weapons.json etc.). */
@@ -414,7 +434,7 @@ export type HomebrewEntry = {
   [field: string]: string | number | string[] | Record<string, unknown> | Array<Record<string, unknown>> | undefined;
 };
 
-export type HomebrewVisibility = "private" | "public" | "official";
+export type HomebrewVisibility = ContentVisibility;
 
 export type HomebrewItem = {
   id: string;
@@ -824,7 +844,8 @@ export type PlatformClient = {
     csrfToken?: string
   ) => Promise<ObrRoomBackupSaveResponse>;
   /** With `options.list`, the NPCs you can see in one of your lists or a public one (the scope is ignored). */
-  listNpcs: (scope?: NpcListScope, options?: { list?: string }) => Promise<NpcResult<{ items: NpcSummary[] }>>;
+  /** `gm`: with its modules-only ones; without it, `gmHidden` says how many were left out. */
+  listNpcs: (scope?: NpcListScope, options?: { list?: string; gm?: boolean }) => Promise<NpcResult<{ items: NpcSummary[]; gmHidden?: number }>>;
   /** options.list: read it through that list (a followed module's version of it, when it has one). */
   getNpc: (id: string, options?: { list?: string }) => Promise<NpcResult<NpcEnvelope>>;
   createNpc: (record: Omit<NpcRecordV1, "createdAt" | "updatedAt"> & Partial<NpcRecordV1>, options?: NpcWriteOptions) => Promise<NpcResult<NpcEnvelope>>;
@@ -885,6 +906,8 @@ export type PlatformClient = {
   getCommunityList: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Where a place is, and what's inside it. */
   getPlaceSurroundings: (id: string) => Promise<NpcResult<PlaceSurroundings>>;
+  /** The places a module uses, then what those are inside; for a place, what it's inside. `gm`: with their GM content. */
+  getSetting: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ places: SettingPlace[] }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
   followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
@@ -973,7 +996,7 @@ export type PlatformClient = {
    * or "lists" (in your own and followed lists; items carry `lists`). `list`: one list's entries.
    * Sharing (visibility "public") needs a display name: error display_name_required.
    */
-  listHomebrew: (options?: { scope?: "default" | "mine" | "public" | "official" | "lists"; list?: string; kind?: HomebrewKind; q?: string; sort?: "name" | "new" | "popular"; limit?: number; offset?: number }) => Promise<NpcResult<{ items: HomebrewItem[] }>>;
+  listHomebrew: (options?: { scope?: "default" | "mine" | "public" | "official" | "lists"; list?: string; kind?: HomebrewKind; q?: string; sort?: "name" | "new" | "popular"; limit?: number; offset?: number; /** With modules-only entries of others' modules (scope lists, list); without it, gmHidden says how many were left out. */ gm?: boolean }) => Promise<NpcResult<{ items: HomebrewItem[]; gmHidden?: number }>>;
   getHomebrew: (id: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   createHomebrew: (input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
   updateHomebrew: (id: string, input: HomebrewInput, csrfToken?: string) => Promise<NpcResult<{ item: HomebrewItem }>>;
@@ -1552,7 +1575,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         }
       ),
     listNpcs: (scope = "default", options = {}) =>
-      npcRequest("GET", options.list ? `npcs?list=${encodeURIComponent(options.list)}` : `npcs?scope=${scope}`),
+      npcRequest("GET", options.list ? `npcs?list=${encodeURIComponent(options.list)}${options.gm ? "&gm=1" : ""}` : `npcs?scope=${scope}`),
     getNpc: (id, options = {}) => npcRequest("GET", npcPath(id, options.list ? `?list=${encodeURIComponent(options.list)}` : "")),
     createNpc: (record, options = {}) =>
       npcRequest("POST", npcWritePath("npcs", options.visibility), { json: record, csrfToken: options.csrfToken }),
@@ -1622,6 +1645,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     },
     getCommunityList: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
     getPlaceSurroundings: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/place`),
+    getSetting: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/setting${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
     followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
@@ -1679,6 +1703,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
         const value = options[key];
         if (value != null && value !== "") query.set(key, String(value));
       }
+      if (options.gm) query.set("gm", "1");
       const qs = query.toString();
       return npcRequest("GET", `homebrew${qs ? `?${qs}` : ""}`);
     },

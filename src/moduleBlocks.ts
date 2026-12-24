@@ -21,15 +21,15 @@ export function sectionClues(section: Pick<ModuleSection, "blocks">): ModuleClue
   return section.blocks.flatMap((b) => (b.type === "clue" ? [{ id: b.id, text: b.text, ...(b.to ? { to: b.to } : {}) }] : []));
 }
 
-/** The section with blocks for each of `refs` it doesn't use yet, at the end. */
-export function withSectionMembers<S extends Pick<ModuleSection, "blocks">>(section: S, refs: ModuleMemberRef[]): S {
+/** The section with blocks for each of `refs` it doesn't use yet, at the end. `place`: from a place the module uses. */
+export function withSectionMembers<S extends Pick<ModuleSection, "blocks">>(section: S, refs: Array<ModuleMemberRef & { place?: string }>): S {
   const have = new Set(sectionMembers(section).map(moduleMemberKey));
   const added: ModuleBlock[] = [];
-  for (const { type, id } of refs) {
+  for (const { type, id, place } of refs) {
     const key = moduleMemberKey({ type, id });
     if (have.has(key)) continue;
     have.add(key);
-    added.push({ id: newModuleId(), type: "member", member: { type, id } });
+    added.push({ id: newModuleId(), type: "member", member: { type, id }, ...(place ? { place } : {}) });
   }
   return added.length ? { ...section, blocks: [...section.blocks, ...added] } : section;
 }
@@ -62,4 +62,21 @@ export function moduleTexts(module: Pick<ModuleDetails, "synopsis" | "background
     ...(module.lore ?? []).map((l) => l.text),
     ...module.sections.flatMap((s) => s.blocks.map((b) => blockText(b))),
   ].filter((t): t is string => !!t);
+}
+
+/** The module without a place it used, or any block from it. */
+export function withoutPlace<M extends Pick<ModuleDetails, "places" | "sections">>(module: M, placeId: string): M {
+  const places = (module.places ?? []).filter((p) => p.id !== placeId);
+  return {
+    ...module,
+    places: places.length ? places : undefined,
+    sections: module.sections.map((s) => ({ ...s, blocks: s.blocks.filter((b) => !("place" in b) || b.place !== placeId) })),
+  };
+}
+
+/** What its sections use from its places, each once. */
+export function placeMembers(module: Pick<ModuleDetails, "sections">): Array<ModuleMemberRef & { place: string }> {
+  const out = new Map<string, ModuleMemberRef & { place: string }>();
+  for (const s of module.sections) for (const b of s.blocks) if (b.type === "member" && b.place) out.set(moduleMemberKey(b.member), { ...b.member, place: b.place });
+  return [...out.values()];
 }

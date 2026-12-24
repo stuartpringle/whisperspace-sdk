@@ -14,6 +14,7 @@
 import { type LoreEntry } from "./lore";
 import type { HomebrewEntry } from "./platformClient";
 import type { ShopSettings } from "./shop";
+import type { PlaceDetails } from "./places";
 
 export type CampaignRole = "gm" | "player";
 export type CampaignQuestStatus = "open" | "done" | "failed";
@@ -84,6 +85,8 @@ export type CampaignState = {
   quests: CampaignQuest[];
   log: CampaignLogEntry[];
   factions: CampaignFaction[];
+  /** Places the GMs added, and which places players see (GM's view only; Campaign.places has them in full). */
+  places?: CampaignPlaceState[];
   /** GM's view only (changed through the seat routes, not whole-state saves). */
   seats?: CampaignSeatRecord[];
   characterRule: CampaignCharacterRule;
@@ -104,6 +107,20 @@ export type CampaignState = {
 };
 /** The lore of a module the campaign runs, in the version its owner has: all of it for GMs, what players know for players. */
 export type CampaignModuleLore = { listId: string; name: string; lore: LoreEntry[] };
+/** `added`: by a GM; otherwise a place one of its modules uses, or one of those is inside. `shown`: players see it. */
+export type CampaignPlaceState = { listId: string; added?: boolean; shown?: boolean };
+/**
+ * A place of the campaign: GMs have it all; players have the shown ones, with what players may read (the
+ * description, and shown lore and merchants). `from`: the module that uses it.
+ */
+export type CampaignPlace = { listId: string; name: string; shown: boolean; added: boolean; from?: string; place: PlaceDetails; lore: LoreEntry[]; cover?: string; blurb?: string; synopsis?: string };
+export const CAMPAIGN_PLACES_MAX = 30;
+/** The state's places with one changed; one neither added nor shown isn't kept. */
+export function withCampaignPlace(places: CampaignPlaceState[], listId: string, patch: Partial<Omit<CampaignPlaceState, "listId">>): CampaignPlaceState[] {
+  const next = { listId, added: false, shown: false, ...places.find((p) => p.listId === listId), ...patch };
+  const others = places.some((p) => p.listId === listId) ? places.map((p) => (p.listId === listId ? next : p)) : [...places, next];
+  return others.filter((p) => p.added || p.shown);
+}
 /** What players get of a module: which ones are being run, without progress. */
 export type CampaignPlayerModule = Pick<CampaignModule, "listId"> & Partial<CampaignModule>;
 
@@ -146,6 +163,8 @@ export type Campaign = {
   limits: { seats: number };
   /** Lore from the modules it runs (those that have any); linked like the campaign's own, which comes first. */
   moduleLore?: CampaignModuleLore[];
+  /** Where it's set: its modules' places, ones the GMs added, and what those are inside. */
+  places?: CampaignPlace[];
   /** GM only: the invite code (null: invites off). */
   inviteCode?: string | null;
   /** Players: their seat. */
@@ -295,5 +314,5 @@ export function campaignModuleProgress(progress: CampaignModule, sectionIds: str
   return { done: sectionIds.filter((id) => done.has(id)).length, total: sectionIds.length };
 }
 
-/** Every lore entry a campaign's text can link to: its own first, then its modules'. */
-export const campaignLoreAll = (campaign: Pick<Campaign, "state" | "moduleLore">): LoreEntry[] => [...campaign.state.lore, ...(campaign.moduleLore ?? []).flatMap((m) => m.lore)];
+/** Every lore entry a campaign's text can link to: its own first, then its modules', then its places'. */
+export const campaignLoreAll = (campaign: Pick<Campaign, "state" | "moduleLore" | "places">): LoreEntry[] => [...campaign.state.lore, ...(campaign.moduleLore ?? []).flatMap((m) => m.lore), ...(campaign.places ?? []).flatMap((p) => p.lore)];

@@ -13,7 +13,9 @@ import type { NpcRecordV1 } from "./npc";
 import { moduleFacts, MODULE_LENGTH_LABEL, HOMEBREW_KIND_LABEL, type HomebrewKind } from "./platformClient";
 import { moduleHasTool, moduleMemberKey } from "./moduleBlocks";
 import { moduleFlow } from "./moduleFlow";
-import { loreLinksAsText } from "./lore";
+import { findLore, loreLinksAsText, type LoreEntry } from "./lore";
+import { blockFile, blockMerchant, type SettingPlace } from "./places";
+import type { CampaignMerchant } from "./campaign";
 import { shopSummary } from "./shop";
 import { isModuleImage, mapPinText, moduleFileTitle, sectionMapPins } from "./moduleFiles";
 import { handoutFromEntry } from "./handout";
@@ -28,7 +30,7 @@ export type ModuleDocBlock =
   | { kind: "statBlock"; title: string; text: string; anchor: string }
   | { kind: "table"; title?: string; head: string[]; rows: string[][] }
   /** A module picture or map; pins: its map key, numbered. */
-  | { kind: "image"; fileId: string; title: string; width?: number; height?: number; pins: Array<{ n: number; x: number; y: number; text: string }>; display?: ModulePictureDisplay }
+  | { kind: "image"; fileId: string; title: string; width?: number; height?: number; pins: Array<{ n: number; x: number; y: number; text: string }>; display?: ModulePictureDisplay; /** It's a file of this place, not the module's own. */ place?: string }
   | { kind: "flowchart"; chart: ModuleFlowchart };
 
 /** cover: the module's cover picture (a link), for a style's cover page. */
@@ -42,6 +44,9 @@ export type ModuleDocumentInput = {
   author?: string | null;
   version?: string | null;
   module: ModuleDetails;
+  /** The places it uses and what they're inside (getSetting): what sections take from them, their descriptions and lore. */
+  setting?: Array<Pick<SettingPlace, "id" | "name" | "used" | "module"> & { author?: string | null }>;
+  /** Its NPCs, and those its sections use from its places. */
   npcs: Map<string, ModuleDocNpc>;
   homebrew: Map<string, ModuleDocHomebrew>;
   /** Official rules entries in it (gear, feats, loot tables) by key "<kind>:<id>", resolved by the caller from the rules data. */
@@ -73,7 +78,6 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
   const mapKey = moduleHasTool(module, "mapkey");
   const sections = module.sections;
   const titleOf = new Map(sections.map((s) => [s.id, s.title]));
-  const files = new Map((module.files ?? []).map((f) => [f.id, f]));
   const shownFiles = new Set<string>();
   const npcUses = new Map<string, string[]>();
   const otherHomebrew = new Map<string, string[]>();
@@ -117,13 +121,7 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
   const merchants = module.place?.merchants ?? [];
   if (merchants.length) {
     out.push({ kind: "heading", level: 2, text: "Merchants" });
-    for (const m of merchants) {
-      out.push({ kind: "heading", level: 3, text: m.name });
-      const prices = shopSummary(m.shop);
-      if (prices) out.push({ kind: "text", role: "caption", text: prices });
-      body(m.notes);
-      if (m.shop.stock?.length) body(`Sells: ${m.shop.stock.join(", ")}.`);
-    }
+    for (const m of merchants) out.push({ kind: "heading", level: 3, text: m.name }, ...merchantBlocks(m));
   }
 
   for (const section of sections) {
@@ -140,12 +138,15 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
         const to = block.to ? titleOf.get(block.to) : undefined;
         out.push({ kind: "text", role: "sidebar", label: "Clue", text: to ? `${block.text} (points to ${to})` : block.text });
       } else if (block.type === "file") {
-        const file = files.get(block.fileId);
+        const file = blockFile(input, block);
         if (!file) continue;
         if (isModuleImage(file.mime)) {
-          out.push(...imageBlocks(file, sections, mapKey, block.display));
+          out.push(...imageBlocks(file, block.place ? input.setting?.find((p) => p.id === block.place)?.module?.sections ?? [] : sections, mapKey, block.display, block.place));
           shownFiles.add(file.id);
         } else if (file.kind === "pdf") out.push({ kind: "text", role: "caption", text: `PDF: ${moduleFileTitle(file)}` });
+      } else if (block.type === "merchant") {
+        const m = blockMerchant(input, block);
+        if (m) out.push({ kind: "text", role: "sidebar", label: `Shop: ${m.name}`, text: merchantBlocks(m).map((b) => (b.kind === "text" ? b.text : "")).join("\n\n") || "Open for business." });
       } else if (block.type === "member") {
         const key = moduleMemberKey(block.member);
         if (block.member.type === "npc") {
@@ -170,12 +171,28 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
     }
   }
 
-  const lore = (module.lore ?? []).filter((l) => l.name.trim());
+  // Where it's set: each place it uses, as its author wrote it.
+  const places = (input.setting ?? []).filter((p) => p.used && (p.module?.place?.about || p.module?.synopsis));
+  if (places.length) {
+    out.push({ kind: "heading", level: 2, text: "Places" });
+    for (const p of places) {
+      out.push({ kind: "heading", level: 3, text: p.name });
+      // Someone else's place stays credited to them.
+      if (p.author && p.author !== input.author) out.push({ kind: "text", role: "caption", text: `By ${p.author}` });
+      body(p.module?.place?.about);
+      if (p.module?.synopsis?.trim()) out.push({ kind: "text", role: "sidebar", label: "For the GM", text: p.module.synopsis.trim() });
+    }
+  }
+
+  // Its own lore, and its places' under names it doesn't have.
+  const lore: Array<LoreEntry & { from?: string }> = (module.lore ?? []).filter((l) => l.name.trim());
+  for (const p of input.setting ?? []) for (const l of p.module?.lore ?? []) if (l.name.trim() && !findLore(lore, l.name)) lore.push({ ...l, from: p.name });
   if (lore.length) {
     out.push({ kind: "heading", level: 2, text: "Lore" });
     for (const l of [...lore].sort((a, b) => a.name.localeCompare(b.name))) {
       out.push({ kind: "heading", level: 3, text: l.name, anchor: loreAnchor(l.id) });
-      if (l.shown) out.push({ kind: "text", role: "caption", text: "Players know this." });
+      const about = [l.from ? `From ${l.from}.` : "", l.shown ? (l.from ? "Players may read this." : "Players know this.") : ""].filter(Boolean).join(" ");
+      if (about) out.push({ kind: "text", role: "caption", text: about });
       body(l.text);
     }
   }
@@ -215,10 +232,16 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
   if (byline) out.splice(1, 0, { kind: "text", role: "caption", text: byline });
   if (input.notice && CREATOR_KIT_LIVE) {
     out.push({ kind: "heading", level: 2, text: "Credits" });
-    out.push({ kind: "text", role: "caption", text: `${creatorNotice(input.title, input.author)}\n\n${srdCredit()}` });
+    out.push({ kind: "text", role: "caption", text: [creatorNotice(input.title, input.author), placeCredits(input), srdCredit()].filter(Boolean).join("\n\n") });
   }
   const blocks = input.keepLoreLinks ? out : out.map(withoutLoreLinks);
   return { title: input.title, byline, version: input.version ?? null, cover: module.cover ?? null, blocks };
+}
+
+/** "Set in Kepler Station by Ada.": the places by others whose text or people it includes. */
+function placeCredits({ author, setting }: ModuleDocumentInput): string {
+  const others = (setting ?? []).filter((p) => p.author && p.author !== author && (p.used || p.module?.lore?.length));
+  return others.length ? `Includes ${others.map((p) => `${p.name} by ${p.author}`).join(", ")}.` : "";
 }
 
 const withoutLoreLinks = (block: ModuleDocBlock): ModuleDocBlock =>
@@ -228,9 +251,14 @@ const withoutLoreLinks = (block: ModuleDocBlock): ModuleDocBlock =>
 
 const isPlayerVersion = (module: ModuleDetails, fileId: string) => (module.files ?? []).some((f) => f.playerFileId === fileId);
 
-function imageBlocks(file: ModuleFile, sections: ModuleSection[], mapKey: boolean, display?: ModulePictureDisplay): ModuleDocBlock[] {
+function merchantBlocks(m: CampaignMerchant): ModuleDocBlock[] {
+  const text = (role: "caption" | "body", t: string | undefined | null): ModuleDocBlock[] => (t?.trim() ? [{ kind: "text", role, text: t.trim() }] : []);
+  return [...text("caption", shopSummary(m.shop)), ...text("body", m.notes), ...text("body", m.shop.stock?.length ? `Sells: ${m.shop.stock.join(", ")}.` : "")];
+}
+
+function imageBlocks(file: ModuleFile, sections: ModuleSection[], mapKey: boolean, display?: ModulePictureDisplay, place?: string): ModuleDocBlock[] {
   const pins = mapKey ? (file.pins ?? []).map((pin, i) => ({ n: i + 1, x: pin.x, y: pin.y, text: mapPinText(file, pin, sections) })) : [];
-  const blocks: ModuleDocBlock[] = [{ kind: "image", fileId: file.id, title: moduleFileTitle(file), width: file.width, height: file.height, pins, ...(display ? { display } : {}) }];
+  const blocks: ModuleDocBlock[] = [{ kind: "image", fileId: file.id, title: moduleFileTitle(file), width: file.width, height: file.height, pins, ...(display ? { display } : {}), ...(place ? { place } : {}) }];
   if (pins.length) blocks.push({ kind: "table", title: `${moduleFileTitle(file)}: key`, head: ["#", "Where"], rows: pins.map((p) => [String(p.n), p.text.replace(/^\d+ · /, "")]) });
   return blocks;
 }
