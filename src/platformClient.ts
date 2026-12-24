@@ -2,6 +2,7 @@ import type { ContentAiMade, ContentAiUse } from "./contentAi";
 import type { LoreEntry } from "./lore";
 import { PLACE_KIND_LABEL, type PlaceCard, type PlaceDetails, type ModulePlaceRef, type PlaceKind, type PlaceSurroundings, type SettingPlace } from "./places";
 import type { ModuleStyle } from "./moduleStyle";
+import type { FollowFields } from "./updates";
 import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary, CampaignVtt, CampaignVttLink } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
 import type { NpcRecordV1, NpcTier, NpcType } from "./npc";
@@ -373,7 +374,7 @@ export type ModuleFields = {
   isPlace?: boolean;
   /** A place that isn't yours: `module` is what players may read; ask with { gm: true } for the rest. */
   gmHidden?: boolean;
-};
+} & FollowFields;
 /** A public list as anyone sees it (count = its public and official NPCs). */
 export type CommunityNpcList = {
   id: string;
@@ -909,8 +910,8 @@ export type PlatformClient = {
   /** The places a module uses, then what those are inside; for a place, what it's inside. `gm`: with their GM content. */
   getSetting: (id: string, options?: { gm?: boolean }) => Promise<NpcResult<{ places: SettingPlace[] }>>;
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
-  /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. */
-  followList: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. stay: keep to it when a new one is out (default: for an older one). */
+  followList: (id: string, csrfToken?: string, versionId?: string, stay?: boolean) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Module details on your list (null: a plain list again). */
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** A module's uploaded files, your storage use and limits (owner; pdfMaxBytes: the largest PDF your
@@ -990,6 +991,8 @@ export type PlatformClient = {
   getModuleChanges: (id: string, from: string, to?: string) => Promise<NpcResult<ModuleChanges>>;
   /** Your module's unpublished changes: what a version published now would change since the latest (owner). */
   getUnpublishedModuleChanges: (id: string) => Promise<NpcResult<UnpublishedModuleChanges>>;
+  /** You've read what's new in a list you follow (its `updated`), up to that version. */
+  markListSeen: (id: string, csrfToken?: string, versionId?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   unfollowList: (id: string, csrfToken?: string) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /**
    * Homebrew gear. scope: "default" (official + mine), "mine", "public" (the community's), "official",
@@ -1646,7 +1649,8 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getCommunityList: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
     getPlaceSurroundings: (id) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/place`),
     getSetting: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/setting${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
-    followList: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: versionId ? { versionId } : {}, csrfToken }),
+    followList: (id, csrfToken, versionId, stay) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: { ...(versionId ? { versionId } : {}), ...(stay === undefined ? {} : { stay }) }, csrfToken }),
+    markListSeen: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/seen`, { json: versionId ? { versionId } : {}, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
     startModuleFileUpload: (listId, file, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files`, { json: file, csrfToken }),
@@ -1750,6 +1754,7 @@ export * from "./moduleStyle";
 export * from "./moduleDocument";
 export * from "./lore";
 export * from "./places";
+export * from "./updates";
 export * from "./creatorKit";
 export * from "./campaign";
 export * from "./shop";
