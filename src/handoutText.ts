@@ -3,6 +3,8 @@
 //
 //   # Heading        ## Subheading       > quoted line      - item / 1. item     --- (a rule)
 //   **bold**  *italic* or _italic_  ~~struck~~  ||redacted||  (blank line = new paragraph)
+//   [[Name]] or [[Name|other words]]: a lore link (lore.ts); plain words unless the app opens them
+import { loreLinkParts, loreLinksAsText } from "./lore";
 
 export type HandoutFont = "plain" | "typewriter" | "handwritten" | "print" | "terminal" | "display";
 
@@ -20,7 +22,8 @@ export function handoutFont(id: unknown): (typeof HANDOUT_FONTS)[number] {
   return HANDOUT_FONTS.find((f) => f.id === id) ?? HANDOUT_FONTS[0];
 }
 
-export type HandoutInline = { text: string; bold?: boolean; italic?: boolean; strike?: boolean; redacted?: boolean };
+/** `lore`: a [[Name]] link (lore.ts), its shown words the text. */
+export type HandoutInline = { text: string; bold?: boolean; italic?: boolean; strike?: boolean; redacted?: boolean; lore?: string };
 export type HandoutLine = HandoutInline[];
 export type HandoutBlock =
   | { type: "p"; lines: HandoutLine[] }
@@ -29,7 +32,7 @@ export type HandoutBlock =
   | { type: "list"; ordered: boolean; items: HandoutLine[] }
   | { type: "rule" };
 
-type Style = Omit<HandoutInline, "text">;
+type Style = Omit<HandoutInline, "text" | "lore">;
 const MARKS: Array<{ re: RegExp; style: keyof Style }> = [
   { re: /\*\*(.+?)\*\*/, style: "bold" },
   { re: /~~(.+?)~~/, style: "strike" },
@@ -37,6 +40,9 @@ const MARKS: Array<{ re: RegExp; style: keyof Style }> = [
   { re: /\*(.+?)\*/, style: "italic" },
   { re: /(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])/, style: "italic" },
 ];
+
+/** Unmarked text with its lore links. */
+const withLore = (text: string, style: Style): HandoutLine => loreLinkParts(text).map((p) => (typeof p === "string" ? { text: p, ...style } : { text: p.label, lore: p.name, ...style }));
 
 /** One line's inline formatting. */
 export function parseHandoutInline(text: string, style: Style = {}): HandoutLine {
@@ -48,9 +54,9 @@ export function parseHandoutInline(text: string, style: Style = {}): HandoutLine
     const m = mark.re.exec(text);
     if (m && (best === null || m.index < best.index)) best = { index: m.index, length: m[0].length, inner: m[1], style: mark.style };
   }
-  if (!best) return [{ text, ...style }];
+  if (!best) return withLore(text, style);
   return [
-    ...(best.index > 0 ? [{ text: text.slice(0, best.index), ...style }] : []),
+    ...(best.index > 0 ? withLore(text.slice(0, best.index), style) : []),
     ...parseHandoutInline(best.inner, { ...style, [best.style]: true }),
     ...parseHandoutInline(text.slice(best.index + best.length), style),
   ];
@@ -98,21 +104,22 @@ export function parseHandoutText(text: string): HandoutBlock[] {
   return blocks;
 }
 
-/** Redacted parts replaced by blocks, so what players receive never holds the hidden words. */
+/** What players may receive of a text: redacted parts replaced by blocks, lore links by their words (the entry's own name may be the secret). */
 export function redactHandoutText(text: string): string {
-  return text.replace(/\|\|(.+?)\|\|/g, (_, inner: string) => `||${"█".repeat(Math.min(inner.length, 40))}||`);
+  return loreLinksAsText(text).replace(/\|\|(.+?)\|\|/g, (_, inner: string) => `||${"█".repeat(Math.min(inner.length, 40))}||`);
 }
 
 type H<N> = (tag: string, props: Record<string, unknown> | null, ...children: Array<N | string>) => N;
 
 /**
  * Blocks as elements, through the app's createElement (React's works): p, h3/h4, blockquote, ul/ol,
- * hr, strong, em, s, and redacted text as a span.handout-redacted of blocks.
+ * hr, strong, em, s, and redacted text as a span.handout-redacted of blocks. `loreLink` makes the
+ * element for a lore link (null, or left out: its words alone).
  */
-export function renderHandoutText<N>(blocks: HandoutBlock[], h: H<N>): N[] {
+export function renderHandoutText<N>(blocks: HandoutBlock[], h: H<N>, loreLink?: (name: string, words: string, key: string) => N | null): N[] {
   const inline = (line: HandoutLine, key: string) =>
     line.map((part, i) => {
-      let node: N | string = part.redacted ? h("span", { key: `${key}r${i}`, className: "handout-redacted", "aria-label": "redacted" }, "█".repeat(Math.max(3, Math.min(part.text.length, 40)))) : part.text;
+      let node: N | string = part.redacted ? h("span", { key: `${key}r${i}`, className: "handout-redacted", "aria-label": "redacted" }, "█".repeat(Math.max(3, Math.min(part.text.length, 40)))) : ((part.lore && loreLink?.(part.lore, part.text, `${key}k${i}`)) || part.text);
       if (part.strike) node = h("s", { key: `${key}s${i}` }, node);
       if (part.italic) node = h("em", { key: `${key}i${i}` }, node);
       if (part.bold) node = h("strong", { key: `${key}b${i}` }, node);

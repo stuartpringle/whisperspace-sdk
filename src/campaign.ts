@@ -11,6 +11,7 @@
 // table); downtime (players write what their character does between sessions, the GM answers);
 // merchants (named shops with a curated stock, for the VTT room's Shop); lore entries, linked from
 // any campaign text with [[Lore name]] or [[Lore name|shown text]].
+import { type LoreEntry } from "./lore";
 import type { HomebrewEntry } from "./platformClient";
 import type { ShopSettings } from "./shop";
 
@@ -76,7 +77,7 @@ export type CampaignDowntime = { open: boolean; visibility?: CampaignDowntimeVis
 /** A named shop the GM can open in the VTT room's Shop. Players see the name and notes of shown ones. */
 export type CampaignMerchant = { id: string; name: string; notes?: string; shop: ShopSettings; shown: boolean };
 /** A lore entry: a person, place, thing or rumour, linked from any campaign text as [[Name]]. */
-export type CampaignLore = { id: string; name: string; text?: string; shown: boolean };
+export type CampaignLore = LoreEntry;
 
 export type CampaignState = {
   modules: CampaignModule[];
@@ -101,6 +102,8 @@ export type CampaignState = {
   /** Players get shown ones. */
   lore: CampaignLore[];
 };
+/** The lore of a module the campaign runs, in the version its owner has: all of it for GMs, what players know for players. */
+export type CampaignModuleLore = { listId: string; name: string; lore: LoreEntry[] };
 /** What players get of a module: which ones are being run, without progress. */
 export type CampaignPlayerModule = Pick<CampaignModule, "listId"> & Partial<CampaignModule>;
 
@@ -141,6 +144,8 @@ export type Campaign = {
   /** The pregens (GM; players when the rule allows them). */
   pregens: CampaignPregen[];
   limits: { seats: number };
+  /** Lore from the modules it runs (those that have any); linked like the campaign's own, which comes first. */
+  moduleLore?: CampaignModuleLore[];
   /** GM only: the invite code (null: invites off). */
   inviteCode?: string | null;
   /** Players: their seat. */
@@ -248,36 +253,6 @@ export function withCampaignPartyChange(party: CampaignParty, change: CampaignPa
   }
 }
 
-// ---- lore links --------------------------------------------------------------------------------------
-
-/** A piece of text: plain, or a [[Lore name]] / [[Lore name|shown text]] link. */
-export type LoreLinkPart = string | { name: string; label: string };
-const LORE_LINK = /\[\[([^\[\]|\n]{1,120})(?:\|([^\[\]\n]{1,200}))?\]\]/g;
-
-/** Text split at its lore links. */
-export function loreLinkParts(text: string): LoreLinkPart[] {
-  const out: LoreLinkPart[] = [];
-  let last = 0;
-  for (const m of text.matchAll(LORE_LINK)) {
-    const name = m[1].trim();
-    if (!name) continue;
-    if (m.index! > last) out.push(text.slice(last, m.index));
-    out.push({ name, label: (m[2] ?? "").trim() || name });
-    last = m.index! + m[0].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-
-/** The lore entry a link names (case and spacing ignored). */
-export function findCampaignLore<T extends Pick<CampaignLore, "name">>(lore: T[], name: string): T | undefined {
-  const key = name.trim().replace(/\s+/g, " ").toLowerCase();
-  return lore.find((l) => l.name.trim().replace(/\s+/g, " ").toLowerCase() === key);
-}
-
-/** Text with its lore links as plain words (exports, previews). */
-export const loreLinksAsText = (text: string): string => loreLinkParts(text).map((p) => (typeof p === "string" ? p : p.label)).join("");
-
 /** A join link's preview (GET /campaigns/join?code=): the campaign, and seats someone could take. */
 export type CampaignJoinPreview = { campaign: { id: string; name: string; gm: string | null }; member: boolean; seats: Array<{ id: string; name: string }> };
 
@@ -319,3 +294,6 @@ export function campaignModuleProgress(progress: CampaignModule, sectionIds: str
   const done = new Set(progress.sectionsDone);
   return { done: sectionIds.filter((id) => done.has(id)).length, total: sectionIds.length };
 }
+
+/** Every lore entry a campaign's text can link to: its own first, then its modules'. */
+export const campaignLoreAll = (campaign: Pick<Campaign, "state" | "moduleLore">): LoreEntry[] => [...campaign.state.lore, ...(campaign.moduleLore ?? []).flatMap((m) => m.lore)];

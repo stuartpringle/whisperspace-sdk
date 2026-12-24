@@ -5,7 +5,7 @@
 //
 // Layout: title and facts; blurb; for the GM (synopsis, background); ways in (hooks); how it fits
 // together (flowchart, when sections link up); clocks; each section in order (its blocks, map-key
-// pins, where next); then appendices: NPCs (stat blocks, where each appears), other gear and
+// pins, where next); then appendices: lore, NPCs (stat blocks, where each appears), other gear and
 // feats, maps no section shows.
 import { CREATOR_KIT_LIVE, creatorNotice, srdCredit } from "./creatorKit";
 import type { ModuleDetails, ModuleFile, ModulePictureDisplay, ModuleSection } from "./platformClient";
@@ -13,6 +13,7 @@ import type { NpcRecordV1 } from "./npc";
 import { moduleFacts, MODULE_LENGTH_LABEL, HOMEBREW_KIND_LABEL, type HomebrewKind } from "./platformClient";
 import { moduleHasTool, moduleMemberKey } from "./moduleBlocks";
 import { moduleFlow } from "./moduleFlow";
+import { loreLinksAsText } from "./lore";
 import { isModuleImage, mapPinText, moduleFileTitle, sectionMapPins } from "./moduleFiles";
 import { handoutFromEntry } from "./handout";
 import { rollTableDie, rollTableFromEntry, rollTableRanges } from "./rollTable";
@@ -44,12 +45,15 @@ export type ModuleDocumentInput = {
   homebrew: Map<string, ModuleDocHomebrew>;
   /** Official rules entries in it (gear, feats, loot tables) by key "<kind>:<id>", resolved by the caller from the rules data. */
   official?: Map<string, ModuleDocHomebrew>;
+  /** Lore links ([[Name]]) as plain words (the default: print), or left in the text for the caller to link. */
+  keepLoreLinks?: boolean;
   /** The creator licence notice and SRD credit at the end (style.page.notice); printed once CREATOR_KIT_LIVE. */
   notice?: boolean;
 };
 
 export const sectionAnchor = (id: string) => `section-${id}`;
 export const npcAnchor = (id: string) => `npc-${id}`;
+export const loreAnchor = (id: string) => `lore-${id}`;
 
 /** Kinds shown where a section uses them; other homebrew (gear, feats) goes in the appendix. */
 const INLINE_KINDS = new Set<HomebrewKind>(["handout", "rolltable", "loottable", "encounter"]);
@@ -151,6 +155,16 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
     }
   }
 
+  const lore = (module.lore ?? []).filter((l) => l.name.trim());
+  if (lore.length) {
+    out.push({ kind: "heading", level: 2, text: "Lore" });
+    for (const l of [...lore].sort((a, b) => a.name.localeCompare(b.name))) {
+      out.push({ kind: "heading", level: 3, text: l.name, anchor: loreAnchor(l.id) });
+      if (l.shown) out.push({ kind: "text", role: "caption", text: "Players know this." });
+      body(l.text);
+    }
+  }
+
   // NPCs: every NPC in the module, sections that use them first.
   if (npcs.size) {
     out.push({ kind: "heading", level: 2, text: "NPCs" });
@@ -188,8 +202,14 @@ export function moduleDocument(input: ModuleDocumentInput): ModuleDocument {
     out.push({ kind: "heading", level: 2, text: "Credits" });
     out.push({ kind: "text", role: "caption", text: `${creatorNotice(input.title, input.author)}\n\n${srdCredit()}` });
   }
-  return { title: input.title, byline, version: input.version ?? null, cover: module.cover ?? null, blocks: out };
+  const blocks = input.keepLoreLinks ? out : out.map(withoutLoreLinks);
+  return { title: input.title, byline, version: input.version ?? null, cover: module.cover ?? null, blocks };
 }
+
+const withoutLoreLinks = (block: ModuleDocBlock): ModuleDocBlock =>
+  block.kind === "text" ? { ...block, text: loreLinksAsText(block.text) }
+  : block.kind === "table" ? { ...block, rows: block.rows.map((row) => row.map(loreLinksAsText)) }
+  : block;
 
 const isPlayerVersion = (module: ModuleDetails, fileId: string) => (module.files ?? []).some((f) => f.playerFileId === fileId);
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { campaignModule, campaignModuleProgress, emptyCampaignParty, emptyCampaignState, findCampaignLore, formatInviteCode, loreLinkParts, loreLinksAsText, partyItemText, todayIso, withCampaignPartyChange, withCampaignProgress } from "../src/campaign";
+import { campaignModule, campaignModuleProgress, emptyCampaignParty, emptyCampaignState, formatInviteCode, partyItemText, todayIso, withCampaignPartyChange, withCampaignProgress } from "../src/campaign";
+import { findLore, loreLinkParts, loreLinksAsText } from "../src/lore";
 import { DEFAULT_SHOP, parseShop, randomShopStock, shopOffers, shopSummary } from "../src/shop";
 
 test("progress changes merge like the server's", () => {
@@ -25,8 +26,8 @@ test("lore links: [[Name]] and [[Name|shown text]], found by name whatever the c
   assert.deepEqual(loreLinkParts("no links [here] or [[]]"), ["no links [here] or [[]]"]);
   assert.equal(loreLinksAsText("Ask [[Vex Morrow|Vex]]."), "Ask Vex.");
   const lore = [{ name: "Vex  Morrow" }, { name: "The Drift" }];
-  assert.equal(findCampaignLore(lore, "vex morrow")?.name, "Vex  Morrow");
-  assert.equal(findCampaignLore(lore, "Nobody"), undefined);
+  assert.equal(findLore(lore, "vex morrow")?.name, "Vex  Morrow");
+  assert.equal(findLore(lore, "Nobody"), undefined);
 });
 
 test("party changes: credits never below zero, quantity 0 removes, take removes, ship set and cleared", () => {

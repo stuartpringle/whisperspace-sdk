@@ -49,3 +49,15 @@ export function moduleHasTool(module: Pick<ModuleDetails, "tools">, tool: Module
 export function blockText(block: ModuleBlock): string | null {
   return block.type === "text" || block.type === "readAloud" || block.type === "clue" ? block.text : null;
 }
+
+/** Everything written in a module that can hold lore links ([[Name]]). */
+export function moduleTexts(module: Pick<ModuleDetails, "synopsis" | "background" | "hooks" | "clocks" | "lore" | "sections">): string[] {
+  return [
+    module.synopsis,
+    module.background,
+    ...(module.hooks ?? []).map((h) => h.text),
+    ...(module.clocks ?? []).map((c) => c.whenFull),
+    ...(module.lore ?? []).map((l) => l.text),
+    ...module.sections.flatMap((s) => s.blocks.map((b) => blockText(b))),
+  ].filter((t): t is string => !!t);
+}

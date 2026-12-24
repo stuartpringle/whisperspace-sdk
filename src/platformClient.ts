@@ -1,4 +1,5 @@
 import type { ContentAiMade, ContentAiUse } from "./contentAi";
+import type { LoreEntry } from "./lore";
 import type { ModuleStyle } from "./moduleStyle";
 import type { Campaign, CampaignDowntimeAction, CampaignJoinPreview, CampaignJournalEntry, CampaignRecaps, CampaignTranscribinator, CampaignModule, CampaignParty, CampaignPartyChange, CampaignPartyItem, CampaignProgressChange, CampaignShown, CampaignState, CampaignSummary, CampaignVtt, CampaignVttLink } from "./campaign";
 import type { CharacterRecordV1 } from "./types";
@@ -313,6 +314,8 @@ export type ModuleDetails = {
   background?: string;
   hooks?: ModuleHook[];
   clocks?: ModuleClock[];
+  /** Its people, places, things and rumours, linked from its text as [[Name]] (lore.ts). shown: players know it from the start. */
+  lore?: LoreEntry[];
   /** Optional parts switched on (MODULE_TOOLS). */
   tools?: ModuleTool[];
   /** Files the module carries (moduleFiles.ts): the PDF, maps, pictures. */
@@ -1703,6 +1706,7 @@ export * from "./moduleTemplates";
 export * from "./contentAi";
 export * from "./moduleStyle";
 export * from "./moduleDocument";
+export * from "./lore";
 export * from "./creatorKit";
 export * from "./campaign";
 export * from "./shop";
