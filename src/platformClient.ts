@@ -385,9 +385,9 @@ export type LockedModule = { counts: { npcs: number; homebrew: number; official:
 /** had: they already followed or ran it when it was locked. */
 export type EntitlementHow = "gift" | "had" | "bought" | "code";
 /** A locked module for its owner (null: everyone can open it), who has it, and what in it is public of itself. */
-export type ModuleAccess = { product: { offered: boolean; sample: string[]; price: Price | null } | null; /** Sold and not refunded, before tax and fees. */ sales: Array<{ currency: Currency; test: boolean; count: number; amount: number }>; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string; /** The code of their own they used, and a shop's order it was for. */ code?: string | null; reference?: string | null }>; codes: ModuleCodeBatch[]; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+export type ModuleAccess = { product: { offered: boolean; sample: string[]; price: Price | null } | null; /** Sold and not refunded, as paid: tax and fees not taken off. */ sales: Array<{ currency: Currency; test: boolean; count: number; amount: number }>; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string; /** The code of their own they used, and a shop's order it was for. */ code?: string | null; reference?: string | null }>; codes: ModuleCodeBatch[]; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
 export type Currency = "usd" | "cad";
-/** In cents, before tax: two set prices, neither worked out from the other. */
+/** In cents, sales tax included: two set prices, neither worked out from the other. */
 export type Price = Record<Currency, number>;
 /** 1500, "usd" -> "$15 USD"; 1550 -> "$15.50 USD". */
 export const priceText = (cents: number, currency: Currency) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100} ${currency.toUpperCase()}`;
