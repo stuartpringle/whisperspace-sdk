@@ -1,16 +1,36 @@
 import { CALC_API_BASE } from "./config";
 
+// The calculator is only arithmetic: the same question always has the same answer, so it's asked once. A table
+// playing in one room shares an address, and with it the calculator's limit (120 a minute).
+const REMEMBERED = 300;
+const answers = new Map<string, Promise<string>>();
+
 async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const asked = JSON.stringify(body ?? {});
+  const key = `${path} ${asked}`;
+  let answer = answers.get(key);
+  if (!answer) {
+    answer = ask(path, asked);
+    answers.set(key, answer);
+    // A failure isn't an answer: the next one asks again.
+    answer.catch(() => answers.delete(key));
+    if (answers.size > REMEMBERED) answers.delete(answers.keys().next().value!);
+  }
+  // Read afresh each time, so nobody changes someone else's copy.
+  return JSON.parse(await answer) as T;
+}
+
+async function ask(path: string, body: string): Promise<string> {
   const res = await fetch(`${CALC_API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body ?? {}),
+    body,
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(`Calc API error ${res.status}: ${text || res.statusText}`);
   }
-  return (await res.json()) as T;
+  return res.text();
 }
 
 export type CalcAttackOutcome = {
