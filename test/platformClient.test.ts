@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
+import { MODULE_LENGTHS, PRICE_SUGGESTIONS, priceText, withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
 
 const npc = (id: string, over: Partial<NpcSummary> = {}): NpcSummary =>
   ({ id, name: id, tier: 1, type: "human", whisperTouched: false, faction: null, images: {}, visibility: "public", owned: false, editable: false, sourceNpcId: null, author: "Ann", updatedAt: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z", ...over }) as NpcSummary;
@@ -64,4 +64,12 @@ test("session link: start says it's Foundry, check reads where a code came from"
   assert.deepEqual(sent[1].body, {});
   assert.deepEqual(await client.checkSessionLink("ABCD-EFGH"), { ok: true, origin: "http://192.168.0.60:30000", app: "foundry" });
   assert.deepEqual(await client.checkSessionLink("ZZZZ-ZZZZ"), { ok: false, status: 404, error: "link_not_found", message: "expired" });
+});
+
+test("prices as people read them, and every module length has a suggestion inside its own range", () => {
+  assert.deepEqual([priceText(1500, "usd"), priceText(1550, "cad"), priceText(405, "usd")], ["$15 USD", "$15.50 CAD", "$4.05 USD"]);
+  for (const length of MODULE_LENGTHS) {
+    const { start, from, to } = PRICE_SUGGESTIONS[length];
+    assert.ok(from < start.usd && start.usd < to && start.cad > start.usd, length);
+  }
 });

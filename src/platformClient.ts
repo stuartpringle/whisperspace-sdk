@@ -379,13 +379,29 @@ export type ModuleFields = {
   /** A locked module you don't have: `module` is its outside (card, section titles, the sample's writing); this is how much is in it. */
   locked?: LockedModule;
   /** A module only some may open: whether it's offered to others, and how you came by yours. */
-  product?: { offered: boolean; have?: { how: EntitlementHow; since: string } };
+  product?: { offered: boolean; /** When you can buy it now. */ price?: Price; have?: { how: EntitlementHow; since: string } };
 } & FollowFields;
 export type LockedModule = { counts: { npcs: number; homebrew: number; official: number; maps: number; pdfs: number; pictures: number }; /** Ids of the sections whose writing anyone may read. */ sample: string[] };
 /** had: they already followed or ran it when it was locked. */
 export type EntitlementHow = "gift" | "had" | "bought" | "code";
 /** A locked module for its owner (null: everyone can open it), who has it, and what in it is public of itself. */
-export type ModuleAccess = { product: { offered: boolean; sample: string[] } | null; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string; /** The code of their own they used, and a shop's order it was for. */ code?: string | null; reference?: string | null }>; codes: ModuleCodeBatch[]; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+export type ModuleAccess = { product: { offered: boolean; sample: string[]; price: Price | null } | null; /** Sold and not refunded, before tax and fees. */ sales: Array<{ currency: Currency; test: boolean; count: number; amount: number }>; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string; /** The code of their own they used, and a shop's order it was for. */ code?: string | null; reference?: string | null }>; codes: ModuleCodeBatch[]; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+export type Currency = "usd" | "cad";
+/** In cents, before tax: two set prices, neither worked out from the other. */
+export type Price = Record<Currency, number>;
+/** 1500, "usd" -> "$15 USD"; 1550 -> "$15.50 USD". */
+export const priceText = (cents: number, currency: Currency) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100} ${currency.toUpperCase()}`;
+/** Where a module's price might start, by length, and the range it might move in (US dollars): a suggestion to its author. */
+export const PRICE_SUGGESTIONS: Record<ModuleLength, { start: Price; from: number; to: number }> = {
+  oneshot: { start: { usd: 500, cad: 700 }, from: 400, to: 700 },
+  short: { start: { usd: 1000, cad: 1300 }, from: 800, to: 1200 },
+  long: { start: { usd: 1500, cad: 2000 }, from: 1200, to: 1800 },
+  campaign: { start: { usd: 2500, cad: 3300 }, from: 2000, to: 3000 },
+};
+/** Something you bought, or are buying (open). test: no money moved. */
+export type Purchase = { id: string; item: "module" | "supporter"; listId: string | null; title: string; currency: Currency; amount: number; test: boolean; status: "open" | "paid" | "refunded" | "expired"; createdAt: string; paidAt: string | null };
+/** mode null: you can't buy anything now. currency: a guess from where you are. */
+export type Shop = { mode: "live" | "test" | null; publishableKey: string | null; currency: Currency; supporter: { price: Price; have: boolean }; items: Purchase[] };
 /** Codes made together for a locked module. single: each good once; shared: one for everyone (`code`, while it works). `key`: made by a shop's key. */
 export type ModuleCodeBatch = { id: string; kind: "single" | "shared"; label: string | null; key: boolean; createdAt: string; total: number; used: number; cancelled: number; code?: string | null };
 /** `code` is null when the server can't read it back; `reference`: a shop's order. */
@@ -938,7 +954,7 @@ export type PlatformClient = {
   followList: (id: string, csrfToken?: string, versionId?: string, stay?: boolean) => Promise<NpcResult<{ list: CommunityNpcList }>>;
   /** Who may open your module (admins only for now): locking it, or changing what's offered; opening it to everyone; letting someone in. */
   getModuleAccess: (id: string) => Promise<NpcResult<ModuleAccess>>;
-  lockModule: (id: string, change: { offered?: boolean; sample?: string[] }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  lockModule: (id: string, change: { offered?: boolean; sample?: string[]; price?: Price | null }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   unlockModule: (id: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   giveModule: (id: string, to: { displayName: string } | { email: string }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   takeModuleBack: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
@@ -947,6 +963,12 @@ export type PlatformClient = {
   getModuleCodes: (id: string, batchId: string) => Promise<NpcResult<{ codes: ModuleCode[] }>>;
   /** The unused ones stop working. */
   cancelModuleCodes: (id: string, batchId: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  /** What you can buy, and what you have bought. */
+  getShop: () => Promise<NpcResult<Shop>>;
+  /** Start buying: `clientSecret` opens Stripe's form. An earlier try at the same thing is closed. */
+  startPurchase: (what: ({ item: "module"; listId: string } | { item: "supporter" }) & { currency: Currency }, csrfToken?: string) => Promise<NpcResult<{ purchase: Purchase; clientSecret: string }>>;
+  /** How one of yours stands (asked of Stripe while it's open). */
+  getPurchase: (id: string) => Promise<NpcResult<{ purchase: Purchase }>>;
   /** What a code opens; needs no account and spends nothing. */
   checkModuleCode: (code: string) => Promise<NpcResult<ModuleCodeCheck>>;
   redeemModuleCode: (code: string, csrfToken?: string) => Promise<NpcResult<ModuleCodeCheck>>;
@@ -1697,6 +1719,9 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     makeModuleCodes: (id, make, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/codes`, { json: make, csrfToken }),
     getModuleCodes: (id, batchId) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/codes/${encodeURIComponent(batchId)}`),
     cancelModuleCodes: (id, batchId, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/codes/${encodeURIComponent(batchId)}`, { csrfToken }),
+    getShop: () => npcRequest("GET", "purchases"),
+    startPurchase: (what, csrfToken) => npcRequest("POST", "purchases", { json: what, csrfToken }),
+    getPurchase: (id) => npcRequest("GET", `purchases/${encodeURIComponent(id)}`),
     checkModuleCode: (code) => npcRequest("POST", "codes/check", { json: { code } }),
     redeemModuleCode: (code, csrfToken) => npcRequest("POST", "codes/redeem", { json: { code }, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
