@@ -376,7 +376,21 @@ export type ModuleFields = {
   isPlace?: boolean;
   /** A place that isn't yours: `module` is what players may read; ask with { gm: true } for the rest. */
   gmHidden?: boolean;
+  /** A locked module you don't have: `module` is its outside (card, section titles, the sample's writing); this is how much is in it. */
+  locked?: LockedModule;
+  /** A module only some may open: whether it's offered to others, and how you came by yours. */
+  product?: { offered: boolean; have?: { how: EntitlementHow; since: string } };
 } & FollowFields;
+export type LockedModule = { counts: { npcs: number; homebrew: number; official: number; maps: number; pdfs: number; pictures: number }; /** Ids of the sections whose writing anyone may read. */ sample: string[] };
+/** had: they already followed or ran it when it was locked. */
+export type EntitlementHow = "gift" | "had" | "bought" | "code";
+/** A locked module for its owner (null: everyone can open it), who has it, and what in it is public of itself. */
+export type ModuleAccess = { product: { offered: boolean; sample: string[] } | null; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string }>; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+/** "3 NPCs · 2 maps · a PDF": what's in a locked module. */
+export function lockedContents({ counts }: LockedModule): string {
+  const some = (n: number, one: string, many: string) => (n ? (n === 1 ? `1 ${one}` : `${n} ${many}`) : null);
+  return [some(counts.npcs, "NPC", "NPCs"), some(counts.homebrew, "encounter, handout or piece of gear", "encounters, handouts and pieces of gear"), some(counts.official, "rules entry", "rules entries"), some(counts.maps, "map", "maps"), some(counts.pdfs, "PDF", "PDFs"), some(counts.pictures, "picture", "pictures")].filter(Boolean).join(" · ");
+}
 /** A public list as anyone sees it (count = its public and official NPCs). */
 export type CommunityNpcList = {
   id: string;
@@ -914,6 +928,12 @@ export type PlatformClient = {
   /** Follow a public list (not your own): its NPCs show in your bestiary as the author keeps them. */
   /** Follow (or switch the version of) a list; a module with versions: versionId, default the latest. stay: keep to it when a new one is out (default: for an older one). */
   followList: (id: string, csrfToken?: string, versionId?: string, stay?: boolean) => Promise<NpcResult<{ list: CommunityNpcList }>>;
+  /** Who may open your module (admins only for now): locking it, or changing what's offered; opening it to everyone; letting someone in. */
+  getModuleAccess: (id: string) => Promise<NpcResult<ModuleAccess>>;
+  lockModule: (id: string, change: { offered?: boolean; sample?: string[] }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  unlockModule: (id: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  giveModule: (id: string, to: { displayName: string } | { email: string }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  takeModuleBack: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   /** Module details on your list (null: a plain list again). */
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** A module's uploaded files, your storage use and limits (owner; pdfMaxBytes: the largest PDF your
@@ -1653,6 +1673,11 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getSetting: (id, options) => npcRequest("GET", `community/lists/${encodeURIComponent(id)}/setting${options?.gm === undefined ? "" : `?gm=${options.gm ? 1 : 0}`}`),
     followList: (id, csrfToken, versionId, stay) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/follow`, { json: { ...(versionId ? { versionId } : {}), ...(stay === undefined ? {} : { stay }) }, csrfToken }),
     markListSeen: (id, csrfToken, versionId) => npcRequest("PUT", `community/lists/${encodeURIComponent(id)}/seen`, { json: versionId ? { versionId } : {}, csrfToken }),
+    getModuleAccess: (id) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/product`),
+    lockModule: (id, change, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/product`, { json: change, csrfToken }),
+    unlockModule: (id, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/product`, { csrfToken }),
+    giveModule: (id, to, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/holders`, { json: to, csrfToken }),
+    takeModuleBack: (id, userId, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/holders/${encodeURIComponent(userId)}`, { csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
     startModuleFileUpload: (listId, file, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files`, { json: file, csrfToken }),
