@@ -482,6 +482,45 @@
             "items": {
               "type": "string"
             }
+          },
+          "cyber": {
+            "type": "object",
+            "properties": {
+              "installed": {
+                "type": "boolean"
+              },
+              "booted": {
+                "type": "boolean"
+              },
+              "boot": {
+                "type": "number"
+              },
+              "damage": {
+                "type": "number"
+              },
+              "glitchy": {
+                "type": "boolean"
+              },
+              "extended": {
+                "type": "boolean"
+              },
+              "left": {
+                "type": "number"
+              },
+              "strain": {
+                "type": "boolean"
+              },
+              "cool": {
+                "type": "number"
+              },
+              "used": {
+                "type": "number"
+              },
+              "mandate": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
