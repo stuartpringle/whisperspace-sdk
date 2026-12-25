@@ -8,6 +8,7 @@ For this repo:
 - Check before committing: `npm test`
 - Reaching users: not deployed itself: the builder, obr/sheet, core and docs build it in through `file:` links, so check them too
 - Commit and push: `/hdd/sites/whisperspace/scripts/commit-push.sh /hdd/sites/whisperspace/sdk "<message>"`
+- Codex reviews this repo: work on a branch, open a pull request, and merge once its review is complete with nothing open (workspace policy, step 4). The deploy scripts check.
 - Keep `README.md` short and about integration (endpoints, schemas, build and run); update the workspace `PROJECT-OVERVIEW.md` when contracts or release steps change.
 
 ## Repo notes
