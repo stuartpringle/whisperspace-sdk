@@ -483,6 +483,9 @@
               "type": "string"
             }
           },
+          "fittedTo": {
+            "type": "string"
+          },
           "cyber": {
             "type": "object",
             "properties": {
