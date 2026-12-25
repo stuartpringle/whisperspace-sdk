@@ -75,10 +75,8 @@ export type CharacterSession = {
    * suspension: set while a moderator has suspended the account (it can't share); absent from older APIs.
    */
   /** hasPassword: false for accounts made with Google that haven't set one (Settings → Set a password). */
-  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null; hasPassword?: boolean; preferences?: AccountPreferences } | null;
+  user: { id: string; email: string; emailVerified?: boolean; isAdmin?: boolean; displayName?: string | null; suspension?: AccountSuspension | null; hasPassword?: boolean; preferences?: AccountPreferences; /** Characters the account can hold. */ characterLimit?: number } | null;
   csrfToken?: string;
-  characterLimit?: number;
-  limits?: { characterLimit?: number; maxCharacters?: number; characters?: number };
 };
 
 export type CharacterCsrf = {
@@ -398,6 +396,19 @@ export const PRICE_SUGGESTIONS: Record<ModuleLength, { start: Price; from: numbe
   long: { start: { usd: 1500, cad: 2000 }, from: 1200, to: 1800 },
   campaign: { start: { usd: 2500, cad: 3300 }, from: 2000, to: 3000 },
 };
+/** About what's taken from a sale besides tax: Stripe's card fee, its 1.5% for cards from abroad (US dollars), its 3.5% for handling the tax, and 30 cents. (Dec 2026) */
+const SALE_FEES: Record<Currency, number> = { usd: 0.079, cad: 0.064 };
+const SALE_FEE_FIXED = 30;
+/** The tax a price is worked out with: Ontario's for Canadian dollars; between the States (0 to 10%) and Europe (about 20%) for US. */
+const USUAL_TAX: Record<Currency, number> = { usd: 0.1, cad: 0.13 };
+/** What reaches the seller from a sale at this price (tax included in it), in cents; tax: 0.13 for 13%. */
+export const receivedFromSale = (price: number, currency: Currency, tax: number) => Math.max(0, Math.round(price / (1 + tax) - price * SALE_FEES[currency] - SALE_FEE_FIXED));
+/** Prices, in whole dollars, that bring in about this much a sale; the other currency's at the usual 3 to 4. */
+export function priceToReceive(cents: number, currency: Currency): Price {
+  const whole = (n: number) => Math.ceil(Math.round(n) / 100) * 100;
+  const price = whole((cents + SALE_FEE_FIXED) / (1 / (1 + USUAL_TAX[currency]) - SALE_FEES[currency]));
+  return currency === "usd" ? { usd: price, cad: whole((price * 4) / 3) } : { usd: whole((price * 3) / 4), cad: price };
+}
 /** Something you bought, or are buying (open). test: no money moved. */
 export type Purchase = { id: string; item: "module" | "supporter"; listId: string | null; title: string; currency: Currency; amount: number; test: boolean; status: "open" | "paid" | "refunded" | "expired"; createdAt: string; paidAt: string | null };
 /** mode null: you can't buy anything now. currency: a guess from where you are. */
