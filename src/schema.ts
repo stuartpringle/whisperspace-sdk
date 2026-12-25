@@ -203,6 +203,8 @@ export const CharacterRecordV1Schema = {
           systemTierAccess: { type: "number" },
           maxSoftwareTier: { type: "number" },
           gameplayEffects: { type: "array", items: { type: "string" } },
+          // A mod: the id of the weapon or armour it is on.
+          fittedTo: { type: "string" },
           cyber: {
             type: "object",
             properties: {
