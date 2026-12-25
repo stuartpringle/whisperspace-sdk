@@ -73,6 +73,8 @@ export type InventoryItem =
       cost?: number;
       statusEffects?: string;
       gameplayEffects?: string[];
+      /** A mod: the id of the weapon or armour it's fitted to. */
+      fittedTo?: string;
     }
   | {
       id?: string;
