@@ -33,6 +33,8 @@ export async function calcAttack(opts: {
   label?: string;
   /** How far over the DC a critical hit is: 4 (default), or 6 for a character at stress 6-8. */
   extremeBy?: number;
+  /** false: a critical hit adds no damage (an Automatic weapon's burst); its other effects stay. */
+  critDamage?: boolean;
 }): Promise<CalcAttackOutcome> {
   return postJson<CalcAttackOutcome>("/attack", opts);
 }
@@ -50,6 +52,12 @@ export async function calcDamage(opts: {
   stress?: any;
   /** Wound track size; defaults to the PC track (4 light / 2 moderate / 1 heavy). NPCs pass their tier's track. */
   woundCaps?: { light: number; moderate: number; heavy: number };
+  /** The armour's Protection against this hit, after Resist, Vulnerable, Frontal Shielding and Piercing; else its own. */
+  protection?: number;
+  /** Shredding (X). */
+  shredding?: number;
+  /** Causes light wounds only. */
+  nonlethal?: boolean;
 }): Promise<{ wounds: any; armour?: any; stress: any; stressDelta: number }> {
   return postJson("/damage", opts);
 }

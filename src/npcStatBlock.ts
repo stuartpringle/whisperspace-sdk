@@ -4,6 +4,7 @@
 // Markdown marks and bullets are ignored, "Armor"/"Armour" and "Special"/"Specials" both work,
 // published weapons and armour are recognised by name, anything else becomes natural gear.
 
+import { splitList } from "./splitList";
 import {
   NPC_COMPETENCY_IDS,
   NPC_COMPETENCY_LABELS,
@@ -119,7 +120,7 @@ function parseAttack(line: string, gear: NpcGearData | undefined, warnings: stri
   const [name, rest] = splitNamed(line);
   const weapon = gear?.weapons.find((w) => norm(w.name) === norm(name));
   if (weapon?.id) return { source: "gear", gearId: weapon.id, name: weapon.name };
-  const parts = rest.split(",").map((p) => p.trim()).filter(Boolean);
+  const parts = splitList(rest);
   let useDC: number | undefined;
   let damage: number | undefined;
   const other: string[] = [];
@@ -150,7 +151,7 @@ function parseArmour(line: string, gear: NpcGearData | undefined): NpcArmour {
   const [name, rest] = splitNamed(line);
   const item = gear?.armour.find((a) => norm(a.name) === norm(name));
   if (item?.id) return { source: "gear", gearId: item.id, name: item.name };
-  const parts = rest.split(",").map((p) => p.trim()).filter(Boolean);
+  const parts = splitList(rest);
   let protection: number | undefined;
   let durability: number | undefined;
   const keywords: string[] = [];

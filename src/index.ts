@@ -5,6 +5,8 @@ export * from "./roll";
 export * from "./schema";
 export * from "./validate";
 export * from "./types";
+export * from "./splitList";
+export * from "./cyberware";
 export * from "./platformClient";
 export * from "./storageCompact";
 export * from "./characterTransfer";

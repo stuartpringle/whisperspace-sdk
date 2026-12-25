@@ -39,6 +39,28 @@ export type Feat = {
   gameplayEffects?: string[];
 };
 
+/** An implant's state on the character: absent, it's carried, not installed. */
+export type CyberState = {
+  installed?: boolean;
+  booted?: boolean;
+  /** Actions spent so far on booting it up. */
+  boot?: number;
+  damage?: number;
+  glitchy?: boolean;
+  /** Mantis Claws: out. */
+  extended?: boolean;
+  /** Rounds what it was activated for still lasts. */
+  left?: number;
+  /** Neural Accelerator: its stress is due at the end of the turn. */
+  strain?: boolean;
+  /** Rounds until it can be used again; -1: a new day. */
+  cool?: number;
+  /** Used so far today. */
+  used?: number;
+  /** Skull Popper. */
+  mandate?: string;
+};
+
 export type InventoryItem =
   | {
       id?: string;
@@ -66,6 +88,7 @@ export type InventoryItem =
       cost?: number;
       statusEffects?: string;
       gameplayEffects?: string[];
+      cyber?: CyberState;
     }
   | {
       id?: string;
