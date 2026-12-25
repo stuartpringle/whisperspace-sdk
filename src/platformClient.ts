@@ -385,7 +385,15 @@ export type LockedModule = { counts: { npcs: number; homebrew: number; official:
 /** had: they already followed or ran it when it was locked. */
 export type EntitlementHow = "gift" | "had" | "bought" | "code";
 /** A locked module for its owner (null: everyone can open it), who has it, and what in it is public of itself. */
-export type ModuleAccess = { product: { offered: boolean; sample: string[] } | null; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string }>; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+export type ModuleAccess = { product: { offered: boolean; sample: string[] } | null; holders: Array<{ userId: string; name: string | null; how: EntitlementHow; since: string; /** The code of their own they used, and a shop's order it was for. */ code?: string | null; reference?: string | null }>; codes: ModuleCodeBatch[]; public: Array<{ type: "npc" | "homebrew"; id: string; name: string }> };
+/** Codes made together for a locked module. single: each good once; shared: one for everyone (`code`, while it works). `key`: made by a shop's key. */
+export type ModuleCodeBatch = { id: string; kind: "single" | "shared"; label: string | null; key: boolean; createdAt: string; total: number; used: number; cancelled: number; code?: string | null };
+/** `code` is null when the server can't read it back; `reference`: a shop's order. */
+export type ModuleCode = { code: string | null; reference: string | null; status: "unused" | "used" | "cancelled"; usedAt: string | null; usedBy: string | null };
+/** What a code opens, and whether you have that already. */
+export type ModuleCodeCheck = { module: { id: string; name: string; author: string | null; blurb: string | null; cover: string | null }; yours: "new" | "have" | "own" };
+/** Where someone uses a code: after the #, so it's in no server's logs. */
+export const redeemPath = (code = "") => `/redeem${code ? `#${code}` : ""}`;
 /** "3 NPCs · 2 maps · a PDF": what's in a locked module. */
 export function lockedContents({ counts }: LockedModule): string {
   const some = (n: number, one: string, many: string) => (n ? (n === 1 ? `1 ${one}` : `${n} ${many}`) : null);
@@ -934,6 +942,14 @@ export type PlatformClient = {
   unlockModule: (id: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   giveModule: (id: string, to: { displayName: string } | { email: string }, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
   takeModuleBack: (id: string, userId: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  /** Codes for your locked module; `made.codes` are the new ones. A new shared code replaces the last. */
+  makeModuleCodes: (id: string, make: { kind: "single"; count: number; label?: string } | { kind: "shared"; label?: string }, csrfToken?: string) => Promise<NpcResult<ModuleAccess & { made: { batchId: string; codes: string[] } }>>;
+  getModuleCodes: (id: string, batchId: string) => Promise<NpcResult<{ codes: ModuleCode[] }>>;
+  /** The unused ones stop working. */
+  cancelModuleCodes: (id: string, batchId: string, csrfToken?: string) => Promise<NpcResult<ModuleAccess>>;
+  /** What a code opens; needs no account and spends nothing. */
+  checkModuleCode: (code: string) => Promise<NpcResult<ModuleCodeCheck>>;
+  redeemModuleCode: (code: string, csrfToken?: string) => Promise<NpcResult<ModuleCodeCheck>>;
   /** Module details on your list (null: a plain list again). */
   setListModule: (id: string, module: ModuleDetails | null, csrfToken?: string) => Promise<NpcResult<{ list: NpcList }>>;
   /** A module's uploaded files, your storage use and limits (owner; pdfMaxBytes: the largest PDF your
@@ -1052,8 +1068,8 @@ export type PlatformClient = {
   resolveReport: (input: { type: ReportType; id: string; action: ModerationAction }, csrfToken?: string) => Promise<NpcResult<{ type: ReportType; id: string; target: ModerationTarget | null }>>;
   /** Your connections (integration tokens), newest first; the tokens themselves are never listed. */
   listIntegrationTokens: () => Promise<NpcResult<{ items: IntegrationToken[] }>>;
-  /** Creates a connection; `token` is returned only this once. */
-  createIntegrationToken: (name: string, csrfToken?: string) => Promise<NpcResult<{ token: string; item: IntegrationToken }>>;
+  /** Creates a connection; `token` is returned only this once. use "codes": a shop's, which can only make codes for your modules. */
+  createIntegrationToken: (name: string, csrfToken?: string, use?: "codes") => Promise<NpcResult<{ token: string; item: IntegrationToken }>>;
   /** Revokes a connection at once. */
   revokeIntegrationToken: (id: string, csrfToken?: string) => Promise<NpcResult<{ ok: boolean }>>;
   /** Admin: the house art style, setting primer and faction notes put in front of every generated image. */
@@ -1678,6 +1694,11 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     unlockModule: (id, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/product`, { csrfToken }),
     giveModule: (id, to, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/holders`, { json: to, csrfToken }),
     takeModuleBack: (id, userId, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/holders/${encodeURIComponent(userId)}`, { csrfToken }),
+    makeModuleCodes: (id, make, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(id)}/codes`, { json: make, csrfToken }),
+    getModuleCodes: (id, batchId) => npcRequest("GET", `npc-lists/${encodeURIComponent(id)}/codes/${encodeURIComponent(batchId)}`),
+    cancelModuleCodes: (id, batchId, csrfToken) => npcRequest("DELETE", `npc-lists/${encodeURIComponent(id)}/codes/${encodeURIComponent(batchId)}`, { csrfToken }),
+    checkModuleCode: (code) => npcRequest("POST", "codes/check", { json: { code } }),
+    redeemModuleCode: (code, csrfToken) => npcRequest("POST", "codes/redeem", { json: { code }, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
     listModuleFiles: (listId) => npcRequest("GET", `npc-lists/${encodeURIComponent(listId)}/files`),
     startModuleFileUpload: (listId, file, csrfToken) => npcRequest("POST", `npc-lists/${encodeURIComponent(listId)}/files`, { json: file, csrfToken }),
@@ -1765,7 +1786,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     generateMissingNpcImages: (id, prompt, csrfToken) =>
       npcRequest("POST", npcPath(id, "/images/missing/generate"), { json: { prompt }, csrfToken }),
     listIntegrationTokens: () => npcRequest("GET", "integration-tokens"),
-    createIntegrationToken: (name, csrfToken) => npcRequest("POST", "integration-tokens", { json: { name }, csrfToken }),
+    createIntegrationToken: (name, csrfToken, use) => npcRequest("POST", "integration-tokens", { json: { name, ...(use ? { use } : {}) }, csrfToken }),
     revokeIntegrationToken: (id, csrfToken) => npcRequest("DELETE", `integration-tokens/${encodeURIComponent(id)}`, { csrfToken }),
     getNpcImageStyle: () => npcRequest("GET", "npc-image-style"),
     setNpcImageStyle: (update, csrfToken) => npcRequest("PUT", "npc-image-style", { json: update, csrfToken }),
