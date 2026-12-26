@@ -411,8 +411,8 @@ export function priceToReceive(cents: number, currency: Currency): Price {
 }
 /** Something you bought, or are buying (open). test: no money moved. */
 export type Purchase = { id: string; item: "module" | "supporter"; listId: string | null; title: string; currency: Currency; amount: number; test: boolean; status: "open" | "paid" | "refunded" | "expired"; createdAt: string; paidAt: string | null };
-/** mode null: you can't buy anything now. currency: a guess from where you are. */
-export type Shop = { mode: "live" | "test" | null; publishableKey: string | null; currency: Currency; supporter: { price: Price; have: boolean }; items: Purchase[] };
+/** mode null: you can't buy anything now. adminsOnly: not open to everyone yet (test mode never is). currency: a guess from where you are. */
+export type Shop = { mode: "live" | "test" | null; adminsOnly?: boolean; publishableKey: string | null; currency: Currency; supporter: { price: Price; have: boolean }; items: Purchase[] };
 /** Codes made together for a locked module. single: each good once; shared: one for everyone (`code`, while it works). `key`: made by a shop's key. */
 export type ModuleCodeBatch = { id: string; kind: "single" | "shared"; label: string | null; key: boolean; createdAt: string; total: number; used: number; cancelled: number; code?: string | null };
 /** `code` is null when the server can't read it back; `reference`: a shop's order. */
