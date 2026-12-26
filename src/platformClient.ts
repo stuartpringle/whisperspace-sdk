@@ -409,8 +409,8 @@ export function priceToReceive(cents: number, currency: Currency): Price {
   const price = whole((cents + SALE_FEE_FIXED) / (1 / (1 + USUAL_TAX[currency]) - SALE_FEES[currency]));
   return currency === "usd" ? { usd: price, cad: whole((price * 4) / 3) } : { usd: whole((price * 3) / 4), cad: price };
 }
-/** Something you bought, or are buying (open). test: no money moved. */
-export type Purchase = { id: string; item: "module" | "supporter"; listId: string | null; title: string; currency: Currency; amount: number; test: boolean; status: "open" | "paid" | "refunded" | "expired"; createdAt: string; paidAt: string | null };
+/** Something you bought, or are buying (open). test: no money moved. refundUntil: the last day you can have your money back by asking here (null: write to support instead). */
+export type Purchase = { id: string; item: "module" | "supporter"; listId: string | null; title: string; currency: Currency; amount: number; test: boolean; status: "open" | "paid" | "refunded" | "expired"; createdAt: string; paidAt: string | null; refundUntil?: string | null };
 /** mode null: you can't buy anything now. adminsOnly: not open to everyone yet (test mode never is). currency: a guess from where you are. */
 export type Shop = { mode: "live" | "test" | null; adminsOnly?: boolean; publishableKey: string | null; currency: Currency; supporter: { price: Price; have: boolean }; items: Purchase[] };
 /** Codes made together for a locked module. single: each good once; shared: one for everyone (`code`, while it works). `key`: made by a shop's key. */
@@ -980,6 +980,8 @@ export type PlatformClient = {
   startPurchase: (what: ({ item: "module"; listId: string } | { item: "supporter" }) & { currency: Currency }, csrfToken?: string) => Promise<NpcResult<{ purchase: Purchase; clientSecret: string }>>;
   /** How one of yours stands (asked of Stripe while it's open). */
   getPurchase: (id: string) => Promise<NpcResult<{ purchase: Purchase }>>;
+  /** All your money back for it, now (see refundUntil); it closes. note: what went wrong, if you want to say. */
+  refundPurchase: (id: string, note: string, csrfToken?: string) => Promise<NpcResult<{ purchase: Purchase }>>;
   /** What a code opens; needs no account and spends nothing. */
   checkModuleCode: (code: string) => Promise<NpcResult<ModuleCodeCheck>>;
   redeemModuleCode: (code: string, csrfToken?: string) => Promise<NpcResult<ModuleCodeCheck>>;
@@ -1733,6 +1735,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
     getShop: () => npcRequest("GET", "purchases"),
     startPurchase: (what, csrfToken) => npcRequest("POST", "purchases", { json: what, csrfToken }),
     getPurchase: (id) => npcRequest("GET", `purchases/${encodeURIComponent(id)}`),
+    refundPurchase: (id, note, csrfToken) => npcRequest("POST", `purchases/${encodeURIComponent(id)}/refund`, { json: { note }, csrfToken }),
     checkModuleCode: (code) => npcRequest("POST", "codes/check", { json: { code } }),
     redeemModuleCode: (code, csrfToken) => npcRequest("POST", "codes/redeem", { json: { code }, csrfToken }),
     setListModule: (id, module, csrfToken) => npcRequest("PUT", `npc-lists/${encodeURIComponent(id)}/module`, { json: module ?? { module: null }, csrfToken }),
