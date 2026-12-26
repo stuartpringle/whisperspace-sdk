@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODULE_LENGTHS, PRICE_SUGGESTIONS, priceText, withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
+import { MODULE_LENGTHS, PRICE_SUGGESTIONS, priceText, priceToReceive, receivedFromSale, withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
 
 const npc = (id: string, over: Partial<NpcSummary> = {}): NpcSummary =>
   ({ id, name: id, tier: 1, type: "human", whisperTouched: false, faction: null, images: {}, visibility: "public", owned: false, editable: false, sourceNpcId: null, author: "Ann", updatedAt: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z", ...over }) as NpcSummary;
@@ -72,4 +72,19 @@ test("prices as people read them, and every module length has a suggestion insid
     const { start, from, to } = PRICE_SUGGESTIONS[length];
     assert.ok(from < start.usd && start.usd < to && start.cad > start.usd, length);
   }
+});
+
+test("a price worked out from what its author wants to receive brings in at least that at the usual tax", () => {
+  // $20 CAD in Ontario: $2.30 tax, $1.28 + $0.30 fees.
+  assert.equal(receivedFromSale(2000, "cad", 0.13), 1612);
+  assert.equal(receivedFromSale(20, "usd", 0), 0);
+  for (const [currency, tax] of [["usd", 0.1], ["cad", 0.13]] as const) {
+    for (const want of [100, 500, 1234, 2000]) {
+      const price = priceToReceive(want, currency)[currency];
+      assert.equal(price % 100, 0);
+      assert.ok(receivedFromSale(price, currency, tax) >= want, `${want} ${currency}`);
+      assert.ok(receivedFromSale(price - 100, currency, tax) < want, "and no dearer than it has to be");
+    }
+  }
+  assert.deepEqual(priceToReceive(1612, "cad"), { usd: 1500, cad: 2000 });
 });
