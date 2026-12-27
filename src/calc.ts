@@ -20,17 +20,26 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return JSON.parse(await answer) as T;
 }
 
+/** Asked again after these, when the calculator can't be reached, is busy or has had too many questions: a hit waits on the answer. */
+const AGAIN_AFTER_MS = [500, 2000, 6000];
+
 async function ask(path: string, body: string): Promise<string> {
-  const res = await fetch(`${CALC_API_BASE}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  });
-  if (!res.ok) {
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetch(`${CALC_API_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+    if (!(res instanceof Error) && res.ok) return res.text();
+    const passing = res instanceof Error || res.status === 429 || res.status >= 500;
+    if (passing && attempt < AGAIN_AFTER_MS.length) {
+      await new Promise((resolve) => setTimeout(resolve, AGAIN_AFTER_MS[attempt]! * (1 + Math.random() / 2)));
+      continue;
+    }
+    if (res instanceof Error) throw res;
     const text = await res.text().catch(() => "");
     throw new Error(`Calc API error ${res.status}: ${text || res.statusText}`);
   }
-  return res.text();
 }
 
 export type CalcAttackOutcome = {
