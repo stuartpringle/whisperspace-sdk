@@ -38,73 +38,44 @@ import {
 
 All clients (builder, API) should validate or align with this schema.
 
-## Recent Schema Additions
-- Multi-armour support:
-  - `armours: Armor[]`
-  - `equippedArmourId: string`
-- Nanomancy support:
-  - `nanomancy.primaryField`: `"burner" | "physic" | "kinetic"`
-  - `nanomancy.knownEffects`: `string[]`
-  - `nanomancy.preferredND`: `number`
-  - `nanomancy.customEffects`: homebrew `NanomancyEffect` copies (count toward known effects; `nanomancyEffectFromEntry` turns a homebrew entry into one)
-- `withMyVersions(items)` (platform client): your copies replace the originals they came from (taking their list memberships; `versionOf` names the original and says whether it changed since)
-- Modules (platform client): `ModuleDetails` / `ModuleSection` / `ModuleVersion` / `ModuleChanges` on lists (`module`, `version`, `latestVersion`, `isModule`); `setListModule`, `publishModuleVersion`, `getModuleVersions`, `getModuleChanges`, `followList(id, csrf, versionId?)`, `copyHomebrew` / `copyNpc` with `{ list }` (copy from a module version)
-- Encounters (`src/encounter.ts`): `Encounter` (NPC groups with record snapshots, embedded loot table, ambush preset), `encounterFromEntry`/`encounterToEntry`, `encounterSummary`, `encounterSize`
-- Handouts (`src/handout.ts`): `Handout` (`name`, `text?`, `image?`, `font?`), `handoutFromEntry`, `HANDOUT_TEXT_MAX`; text formatting (`src/handoutText.ts`): `parseHandoutText` (Markdown subset to blocks, never HTML), `renderHandoutText(blocks, createElement)`, `redactHandoutText`, `HANDOUT_FONTS` / `handoutFont`, `HANDOUT_TEXT_CSS`
-- Loot tables (`src/lootTable.ts`): `LootTable` rows (gear by official ref or carried homebrew, or credits; weight; min..max), `lootTableFromEntry`, `lootTableChances`, `rollLootTable`
-- Empathy: `empathy.abilities`: homebrew `CustomEmpathicAbility` copies the character added (opt-in per path; `path` is the path key, e.g. `reader`, or a homebrew path's name from its "Empath: <Path>" feat, see `empathPathKeyForFeat`; `empathicAbilityFromEntry`)
-- Character organization tags:
-  - `tags: string[]` (optional)
-  - Intended for cross-device list/group organization (for example campaign or NPC labels).
+**`schema/` is live as soon as it changes.** The live character API reads `schema/*.json` from the sdk's main checkout (`rules-api` `sdk_schema_path`), so merging and pulling a schema change there changes what the live site accepts, with no deploy step. Treat it as a deploy: only add optional fields, and have the API and older clients in mind.
 
-These fields are now part of both:
-- `src/schema.ts` (`CharacterRecordV1Schema`)
-- `schema/character-record.v1.json`
+Parts of a character beyond the basics:
+- `armours`, `equippedArmourId`; `tags`; `images` (`portrait`, `token`: only this API's media addresses).
+- `nanomancy`: `primaryField`, `knownEffects`, `preferredND`, `customEffects` (homebrew copies); `empathy.abilities` (homebrew copies).
+- On an inventory item: `cyber` (an implant's state: installed, booted, durability) and `fittedTo` (the gear a mod is on).
 
-## Usage
-```ts
-import { RULES_API_BASE, CALC_API_BASE, CHARACTER_API_BASE } from "@whisperspace/sdk";
-```
+## What's in it
 
-## Platform Client (ECO-005 scaffold)
-A minimal shared platform client now ships from this package to standardize cross-repo API calls.
+`import … from "@whisperspace/sdk"` has everything. Smaller entries, for code that needs only that: `/platform-client`, `/session-link`, `/shop`, `/loot-item`.
+
+- **Rules both sides need**: `calc.ts`, `stress.ts`, `roll.ts`, `cyberware.ts`, `nanomancy.ts`, `empathy.ts`. The sheets' own procedures are in `core`.
+- **NPCs**: see below; `npcTemplates.ts` (`npcFromTemplate`: a role at a tier becomes a stat block), `npcStatBlock.ts` (stat blocks to text and back).
+- **Homebrew kinds**, each with a `…FromEntry` reader: `encounter.ts`, `handout.ts` (and `handoutText.ts`: a Markdown subset, parsed to blocks, never HTML), `lootTable.ts`, `rollTable.ts`. `contentAi.ts`: AI use on an entry.
+- **Modules**: `moduleBlocks.ts`, `moduleFlow.ts` (how sections lead to each other), `moduleDocument.ts` (reading order, for print and import), `moduleStyle.ts`, `moduleTemplates.ts`, `moduleFiles.ts` (uploads in chunks), `lore.ts`, `places.ts`, `updates.ts` (automatic updates), `pdfText.ts`, `creatorKit.ts`. The optional tools are `MODULE_TOOLS`.
+- **Tables and VTTs**: `campaign.ts` (seats, and `CampaignVtt`: a seat's player in Owlbear or Foundry), `shop.ts`, `lootItem.ts`, `obr.ts` (Owlbear keys and messages).
+
+## Platform client
 
 ```ts
 import { createPlatformClient } from "@whisperspace/sdk/platform-client";
 
 const client = createPlatformClient();
-const meta = await client.getRulesMeta();
 const session = await client.getAuthSession();
 ```
 
-Current wrapper coverage:
-- rules: `getRulesMeta`, `getRulesJson`, `getRulesAsset`
-- calc: `getCalcSchemasIndex`, `calcPost`
-- character: `getCharacterSchema`, `listCharacters`, `getCharacter`, `createCharacter`, `updateCharacter`, `saveCharacter`, `deleteCharacter`
-- auth: `getAuthSession`, `getAuthCsrf`, `login`, `signup`, `logout`, `requestPasswordReset`, `resetPassword`, `authObrGuest`, `issueObrRoomCapability`
-- admin: `listAdminCharacters`, `deleteAllCharacters`
-- OBR instance sync: `getObrInstance`, `upsertObrInstance`, `getObrInstanceWithCapability`, `upsertObrInstanceWithCapability`
+`PlatformClient` in `src/platformClient.ts` lists every call, by area: rules and calc; the account (sign-in, email confirmation, password, email, preferences, deletion); characters and their pictures; NPCs; homebrew; lists and what's in them; modules (details, versions, files, AI maps); the community (browse, follow, places); locked modules, codes and shop keys; buying (`getShop`, `startPurchase`, `getPurchase`, `refundPurchase`); campaigns (seats, party, downtime, journal, recaps); reports and moderation; Owlbear room backups. The API's side is in `rules-api/README.md`.
 
-Shared utilities:
-- `toPlatformClientHttpError` for normalizing thrown client errors to `{ status?: number }`
+- **Reading** needs nothing for public content, and a session for your own.
+- **Changing anything** needs a session and its CSRF token: those calls take the `csrfToken` that `getAuthSession()` gives. Without the cookie (Owlbear, Foundry) use `sessionClientOptions` from `/session-link`: it sends the session as `X-WS-Session`, which needs no CSRF token.
+- Admins only: moderation, AI drawing and drafting, `listAdminCharacters`, `deleteAllCharacters` (every character on the server), and for now locking modules, codes and shop keys. Buying is for admins only while the answer from `getShop` says `adminsOnly`.
+- `session-link`: signing in where the cookie can't reach. The person confirms a code at the builder's `/connect`; `SESSION_LINK_HANDOFF` is how the Owlbear extension hands it over (`postMessage`, never in an address).
+- `withMyVersions(items)`: your copies replace the originals they came from (`versionOf` names the original).
+- `toPlatformClientHttpError(err)`: a thrown client error as `{ status?: number }`.
+- It talks to `rules-api.whisperspace.com` with `credentials: "include"`, unless its options say otherwise.
 
-Integration expectations:
-- Defaults target `rules-api.whisperspace.com` endpoints and use `credentials: "include"` for cookie auth flows.
-- State-changing character methods accept CSRF header input where required (`X-CSRF-Token`).
-- Canonical OBR room sync should prefer short-lived room capabilities issued from an authenticated session over guest cookies or static client secrets.
-- Path/boundary handling normalizes legacy base URL forms (`/latest`, `/calc`) to canonical routes (`/rules-api/latest`, `/rules-api/calc`).
-
-## Status
-Active
-
-## Integration Checklist
-- Public entrypoints (URLs) and environment variables.
-- API endpoints or interfaces exposed to other repos.
-- Schema/contract references and versions.
-- Auth expectations (keys, cookies, tokens, headers).
-- Build/publish commands and deployment steps.
-- Local dev setup and dependencies.
-- Known integration pitfalls or gotchas.
+## Checks
+`npm test`: schemas up to date with the code (`npm run schemas:write` writes them), the tests, and the fixtures. The builder, docs, core, sheet-ui, obr/sheet and foundry build this in from source: check the ones a change touches.
 
 ## NPC / Bestiary Records
 NPC stat blocks follow the rules chapter *Enemy NPCs, Villains, and Monsters*: they use 13 broad Competencies (unlisted = +0) instead of attributes/skills, and Tier sets wounds, Stress Limit, Competency distribution and natural attack/Protection guidance.
