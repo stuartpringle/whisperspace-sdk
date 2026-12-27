@@ -68,7 +68,7 @@ const session = await client.getAuthSession();
 
 - **Reading** needs nothing for public content, and a session for your own.
 - **Changing anything** needs a session and its CSRF token: those calls take the `csrfToken` that `getAuthSession()` gives. Without the cookie (Owlbear, Foundry) use `sessionClientOptions` from `/session-link`: it sends the session as `X-WS-Session`, which needs no CSRF token.
-- Admins only: moderation, AI drawing and drafting, `listAdminCharacters`, `deleteAllCharacters` (every character on the server), and for now locking modules, codes and shop keys. Buying is for admins only while the answer from `getShop` says `adminsOnly`.
+- Admins only: moderation, AI drawing and drafting, `listAdminCharacters`, and for now locking modules, codes and shop keys. Buying is for admins only while the answer from `getShop` says `adminsOnly`.
 - `session-link`: signing in where the cookie can't reach. The person confirms a code at the builder's `/connect`; `SESSION_LINK_HANDOFF` is how the Owlbear extension hands it over (`postMessage`, never in an address).
 - `withMyVersions(items)`: your copies replace the originals they came from (`versionOf` names the original).
 - `toPlatformClientHttpError(err)`: a thrown client error as `{ status?: number }`.

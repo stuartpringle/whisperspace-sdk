@@ -719,11 +719,6 @@ export type AdminCharacterListResponse = {
   items: AdminCharacterSummary[];
 };
 
-export type AdminDeleteAllResponse = {
-  ok: boolean;
-  deleted: number;
-};
-
 export type CharacterSummary = {
   id: string;
   name?: string;
@@ -838,8 +833,6 @@ export type PlatformClient = {
   updateAccountPreferences: (changes: Record<string, unknown | null>, csrfToken?: string) => Promise<NpcResult<{ preferences: AccountPreferences }>>;
   /** Admin: everyone's characters, newest first. q: a character's name, an owner's display name, or exactly their email. */
   listAdminCharacters: (options?: { q?: string; limit?: number; offset?: number }) => Promise<AdminCharacterListResponse>;
-  /** Admin: deletes every character. Needs the session's CSRF token (or the master API key). */
-  deleteAllCharacters: (csrfToken?: string) => Promise<AdminDeleteAllResponse>;
   listCharacters: () => Promise<CharacterSummary[]>;
   getCharacter: (id: string) => Promise<CharacterRecordV1>;
   createCharacter: (
@@ -1468,13 +1461,6 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       const qs = query.toString();
       return requestJson("GET", buildUrl(characterApiBase, `admin/characters${qs ? `?${qs}` : ""}`));
     },
-    deleteAllCharacters: (csrfToken) =>
-      requestJson(
-        "DELETE",
-        buildUrl(characterApiBase, "admin/characters?confirm=1"),
-        undefined,
-        csrfToken ? { "X-CSRF-Token": csrfToken } : undefined
-      ),
     listCharacters: () => requestJson("GET", buildUrl(characterApiBase, "characters")),
     getCharacter: (id: string) =>
       requestJson("GET", buildUrl(characterApiBase, `characters/${encodeURIComponent(id)}`)),
