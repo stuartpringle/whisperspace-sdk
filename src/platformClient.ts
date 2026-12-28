@@ -1160,6 +1160,17 @@ async function readErrorText(res: Response): Promise<string> {
   }
 }
 
+/** What the API said went wrong in words, when it did (`message`, or in `details`). */
+function apiMessage(payload: unknown): string | undefined {
+  const { message, details } = (payload ?? {}) as { message?: unknown; details?: { message?: unknown } };
+  return [message, details?.message].find((said): said is string => typeof said === "string");
+}
+
+/** What the API said in words about a call that threw (undefined: nothing, or it wasn't reached). */
+export function platformErrorMessage(err: unknown): string | undefined {
+  return (err as { apiMessage?: string } | null)?.apiMessage;
+}
+
 async function readJsonSafe<T>(res: Response): Promise<T | {}> {
   try {
     return (await res.json()) as T;
@@ -1235,8 +1246,15 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
 
     if (!res.ok) {
       const text = await readErrorText(res);
-      throw new Error(
-        `Platform client request failed (${method} ${url}) ${res.status}: ${text || res.statusText}`
+      let payload: unknown;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        // Not the API's own answer.
+      }
+      throw Object.assign(
+        new Error(`Platform client request failed (${method} ${url}) ${res.status}: ${text || res.statusText}`),
+        { apiMessage: apiMessage(payload) }
       );
     }
 
@@ -1310,7 +1328,7 @@ export function createPlatformClient(options: PlatformClientOptions = {}): Platf
       ok: false,
       status: res.status,
       error: typeof payload?.error === "string" ? payload.error : res.statusText || "request_failed",
-      message: typeof payload?.message === "string" ? payload.message : typeof payload?.details?.message === "string" ? payload.details.message : undefined,
+      message: apiMessage(payload),
       details: payload?.details,
       current: payload?.details?.current ?? payload?.current,
     };
