@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODULE_LENGTHS, PRICE_SUGGESTIONS, priceText, priceToReceive, receivedFromSale, withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
+import { createPlatformClient, MODULE_LENGTHS, platformErrorMessage, PRICE_SUGGESTIONS, priceText, priceToReceive, receivedFromSale, toPlatformClientHttpError, withMyNpcVersions, withMyVersions, type HomebrewItem, type NpcSummary } from "../src/platformClient";
 
 const npc = (id: string, over: Partial<NpcSummary> = {}): NpcSummary =>
   ({ id, name: id, tier: 1, type: "human", whisperTouched: false, faction: null, images: {}, visibility: "public", owned: false, editable: false, sourceNpcId: null, author: "Ann", updatedAt: "2026-01-01T00:00:00Z", createdAt: "2026-01-01T00:00:00Z", ...over }) as NpcSummary;
@@ -87,4 +87,16 @@ test("a price worked out from what its author wants to receive brings in at leas
     }
   }
   assert.deepEqual(priceToReceive(1612, "cad"), { usd: 1500, cad: 2000 });
+});
+
+test("a refused room backup carries what the API said", async () => {
+  const refuse = (body: string, status: number) => createPlatformClient({ fetchImpl: async () => new Response(body, { status }) });
+  const save = (client: ReturnType<typeof createPlatformClient>) =>
+    client.saveObrRoomBackup("room", { createdAt: 1, source: "manual", sheets: [] }, "manual", "pass").then(() => null, (err: unknown) => err);
+  const full = await save(refuse(JSON.stringify({ error: "backup_space_limit", details: { message: "Full." } }), 409));
+  assert.equal(platformErrorMessage(full), "Full.");
+  assert.equal(toPlatformClientHttpError(full).status, 409, "the status is still read from the error");
+  assert.equal(platformErrorMessage(await save(refuse("<html>Bad gateway</html>", 502))), undefined);
+  assert.equal(platformErrorMessage(await save(refuse(JSON.stringify({ error: "backup_corrupt" }), 500))), undefined);
+  assert.equal(platformErrorMessage(null), undefined);
 });
